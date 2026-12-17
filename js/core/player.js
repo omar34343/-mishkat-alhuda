@@ -20,6 +20,26 @@ export const currentReciter = () => opts.reciter;
 
 const ayahUrl = (r, s, a) => `${CONFIG.everyAyahBase}${r.ayah}/${pad3(s)}${pad3(a)}.mp3`;
 
+// ---------- قرّاء بملف سورة + توقيتات آيات (مثل القرافي) ----------
+// سبب الخلل السابق: كان القرافي بلا مصدر آية آية فيُحوَّل الطلب إلى playSurah فيبدأ من أول السورة.
+// الحل: جلب توقيت بداية ونهاية كل آية من MP3Quran ثم تشغيل المقطع المحدد فقط من ملف السورة.
+const timings = new Map();
+async function timingFor(r, s) {
+  const key = r.id + ':' + s;
+  if (!timings.has(key)) {
+    const p = remote(`${CONFIG.mp3QuranTiming}?surah=${s}&read=${r.timed.read}`).then(arr => {
+      const m = {};
+      (arr || []).forEach(x => { m[x.ayah] = [x.start_time, x.end_time]; });
+      if (!m[1]) throw new Error('no timing');
+      return m;
+    });
+    timings.set(key, p);
+    p.catch(() => timings.delete(key));
+  }
+  return timings.get(key);
+}
+const surahFile = (r, s) => r.timed.server + pad3(s) + '.mp3';
+
 // ---------- مستوى السورة عبر MP3Quran ----------
 let mp3List = null;
 async function surahUrl(r, s) {
@@ -43,12 +63,22 @@ async function surahUrl(r, s) {
 export async function playRange(s, a1, a2, { ayahRepeat = 1, rangeRepeat = 1, toEndOfSurah = false } = {}) {
   meta = meta || await Q.meta();
   const r = getReciter();
-  if (!r.ayah) return playSurah(s); // قارئ متاح بالسور الكاملة فقط
   const max = meta.surahs[s - 1].ayahs;
   a2 = toEndOfSurah ? max : Math.min(a2 || a1, max);
   queue = [];
-  if (a1 === 1 && s !== 1 && s !== 9) queue.push({ s: 1, a: 1, bism: true, forS: s });
-  for (let a = a1; a <= a2; a++) queue.push({ s, a });
+  if (r.timed) {
+    let tm;
+    try { tm = await timingFor(r, s); }
+    catch { toast('تعذّر جلب توقيت الآيات لهذا القارئ — ستُشغَّل السورة كاملة'); return playSurah(s); }
+    const url = surahFile(r, s);
+    // الآية 0 في التوقيت هي الاستعاذة/البسملة قبل الآية الأولى
+    if (a1 === 1 && s !== 9 && tm[0] && tm[0][1] > 500) queue.push({ s, a: 0, bism: true, forS: s, url, t: tm[0] });
+    for (let a = a1; a <= a2; a++) if (tm[a]) queue.push({ s, a, url, t: tm[a] });
+  } else if (!r.ayah) return playSurah(s); // قارئ متاح بالسور الكاملة فقط
+  else {
+    if (a1 === 1 && s !== 1 && s !== 9) queue.push({ s: 1, a: 1, bism: true, forS: s });
+    for (let a = a1; a <= a2; a++) queue.push({ s, a });
+  }
   opts.ayahRepeat = Math.max(1, ayahRepeat); opts.rangeRepeat = Math.max(1, rangeRepeat); opts.mode = 'ayah';
   qi = 0; rep = 0; rangeRep = 0;
   show(); playCurrent();
@@ -59,7 +89,7 @@ export async function playSurah(s) {
   const r = getReciter();
   opts.mode = 'surah';
   try {
-    const url = await surahUrl(r, s);
+    const url = r.timed ? surahFile(r, s) : await surahUrl(r, s);
     queue = [{ s, a: 0, url }]; qi = 0;
     audio.src = url;
     await audio.play();
@@ -73,16 +103,23 @@ function playCurrent() {
   const it = queue[qi];
   if (!it) return stop();
   const r = getReciter();
-  audio.src = it.url || ayahUrl(r, it.s, it.a);
-  audio.play().catch(() => toast('تعذّر التشغيل — تحقق من الاتصال'));
+  if (it.t) {
+    // مقطع من ملف السورة: نغيّر المصدر فقط إذا تغيّر الملف، ثم ننتقل إلى بداية الآية
+    const seek = () => { audio.currentTime = it.t[0] / 1000; audio.play().catch(() => toast('تعذّر التشغيل — تحقق من الاتصال')); };
+    if (audio.src !== it.url) { audio.src = it.url; audio.addEventListener('loadedmetadata', seek, { once: true }); audio.load(); }
+    else seek();
+  } else {
+    audio.src = it.url || ayahUrl(r, it.s, it.a);
+    audio.play().catch(() => toast('تعذّر التشغيل — تحقق من الاتصال'));
+  }
   // تحميل مسبق
   const n = queue[qi + 1];
-  if (n && !n.url) next.src = ayahUrl(r, n.s, n.a);
+  if (n && !n.url && r.ayah) next.src = ayahUrl(r, n.s, n.a);
   if (!it.bism) document.dispatchEvent(new CustomEvent('mishkat:ayah', { detail: { s: it.s, a: it.a } }));
   updateUi();
 }
 
-audio.addEventListener('ended', () => {
+function onItemEnd() {
   if (opts.mode === 'surah') return stop();
   const it = queue[qi];
   if (!it.bism && ++rep < opts.ayahRepeat) return playCurrent();
@@ -93,8 +130,12 @@ audio.addEventListener('ended', () => {
     return stop();
   }
   playCurrent();
-});
+}
+audio.addEventListener('ended', onItemEnd);
 audio.addEventListener('timeupdate', () => {
+  // إيقاف المقطع عند نهاية الآية المحددة في ملف السورة
+  const it = queue[qi];
+  if (opts.mode === 'ayah' && it?.t && !audio.paused && audio.currentTime * 1000 >= it.t[1] - 40) { audio.pause(); onItemEnd(); return; }
   const p = $('#plProg');
   if (p && audio.duration) p.value = (audio.currentTime / audio.duration) * 100;
 });
@@ -128,7 +169,9 @@ function show() {
     setReciter(e.target.value);
     const it = queue[qi];
     if (!it) return;
-    if (opts.mode === 'surah' || !getReciter().ayah) playSurah(it.s);
+    const nr = getReciter();
+    if (opts.mode === 'surah' || (!nr.ayah && !nr.timed)) playSurah(it.s);
+    else if (nr.timed || it.t) playRange(it.s, Math.max(1, it.a), queue[queue.length - 1].a, { ayahRepeat: opts.ayahRepeat, rangeRepeat: opts.rangeRepeat });
     else { if (it.bism) qi++; playCurrent(); }
   };
   $('#plClose').onclick = stop;

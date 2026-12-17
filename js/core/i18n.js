@@ -162,6 +162,13 @@ for (const [code, vals] of Object.entries(VALUES)) {
   dict[code] = Object.fromEntries(KEYS.map((k, i) => [k, vals[i] ?? VALUES.en[i]]));
 }
 
+// مفاتيح أضيفت لاحقاً (بحث شامل في الأحاديث والآيات)
+const EXTRA = {
+  searchAll: { ar: 'البحث', en: 'Search', fr: 'Recherche', es: 'Búsqueda', tr: 'Arama', ur: 'تلاش', id: 'Pencarian', ms: 'Carian',
+    fa: 'جستجو', ru: 'Поиск', bn: 'অনুসন্ধান', ha: 'Bincike', sw: 'Utafutaji', de: 'Suche', pt: 'Pesquisa' },
+};
+for (const [k, tr] of Object.entries(EXTRA)) for (const code of Object.keys(dict)) dict[code][k] = tr[code] ?? tr.en;
+
 export const t = (key) => dict[current]?.[key] ?? dict.en[key] ?? key;
 export const lang = () => current;
 export const langInfo = (code = current) => LANGS.find(l => l.code === code) || LANGS[0];

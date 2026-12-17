@@ -1,12 +1,12 @@
 // عامل الخدمة: يجعل النواة والبيانات المحلية متاحة دون اتصال
-const CORE = 'mishkat-core-v1';
+const CORE = 'mishkat-core-v2';
 const ASSETS = [
   './', 'index.html', 'css/main.css', 'manifest.webmanifest', 'assets/icon.svg',
   'js/app.js', 'js/config.js', 'js/core/i18n.js', 'js/core/util.js', 'js/core/player.js', 'js/core/guide.js',
   'js/data/cities.js', 'js/data/salah.js', 'js/data/hajj.js',
   'js/modules/mushaf.js', 'js/modules/test.js', 'js/modules/khatma.js', 'js/modules/mutun.js', 'js/modules/salah.js',
   'js/modules/hajj.js', 'js/modules/sim3d.js', 'js/modules/times.js', 'js/modules/qibla.js', 'js/modules/azkar.js',
-  'js/modules/hadith.js', 'js/modules/fatwa.js', 'js/modules/zakat.js',
+  'js/modules/hadith.js', 'js/modules/search.js', 'js/modules/fatwa.js', 'js/modules/zakat.js',
   'vendor/adhan.esm.min.js', 'vendor/three/three.module.js', 'vendor/three/three.core.js', 'vendor/three/addons/OrbitControls.js',
   'data/quran/meta.json', 'data/quran/uthmani.json', 'data/quran/simple.json', 'data/quran/pagejuz.json',
   'data/quran/mushaf-pages.json', 'data/quran/tafsir-muyassar.json', 'data/quran/translations.json',

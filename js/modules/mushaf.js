@@ -62,16 +62,30 @@ export async function mount(view, ctx) {
 
   view.innerHTML = `
   <div class="page-head"><h1>${esc(t('mushaf'))}</h1><p>مصحف المدينة النبوية — طبعة مجمع الملك فهد لطباعة المصحف الشريف (رواية حفص عن عاصم)</p></div>
-  <div class="mushaf-bar">
-    <select id="mSurah" aria-label="${esc(t('surah'))}">${meta.surahs.map(s => `<option value="${s.n}">${arNum(s.n)}. ${esc(s.ar)}</option>`).join('')}</select>
-    <select id="mJuz" aria-label="${esc(t('juz'))}">${meta.juz.map((j, i) => `<option value="${i + 1}">${esc(t('juz'))} ${arNum(i + 1)}</option>`).join('')}</select>
-    <label class="row small">${esc(t('page'))}<input id="mPage" type="number" min="1" max="604" style="width:90px"></label>
-    <button class="btn sm" id="mSingle">${st.single ? 'صفحتان' : 'صفحة واحدة'}</button>
-    <button class="btn sm" id="mSide">${st.side ? 'إخفاء اللوحة' : 'إظهار اللوحة'}</button>
-    <button class="btn sm" id="mPlayPage">▶ ${esc(t('play'))}</button>
-    <button class="btn sm" id="mFocus">◎ ${esc(t('focus'))}</button>
+  <div class="mbar" role="toolbar" aria-label="أدوات المصحف">
+    <button class="mb-btn" id="tPrev" aria-label="${esc(t('prev'))}" title="${esc(t('prev'))}">→</button>
+    <button class="mb-title" id="mGoto" aria-expanded="false" aria-haspopup="true">
+      <b id="mSurahName"></b><small id="mInfo"></small><span class="mb-caret">▾</span></button>
+    <button class="mb-btn" id="tNext" aria-label="${esc(t('next'))}" title="${esc(t('next'))}">←</button>
     <span class="spacer"></span>
-    <span class="badge" id="mInfo"></span>
+    <button class="mb-btn primary" id="mPlayPage" title="تشغيل الصفحة" aria-label="تشغيل الصفحة">▶</button>
+    <button class="mb-btn" id="mMore" aria-expanded="false" aria-haspopup="true" title="${esc(t('more'))}" aria-label="${esc(t('more'))}">⋯</button>
+    <div class="mb-pop" id="popGoto" hidden>
+      <h4>الانتقال إلى</h4>
+      <label class="field">${esc(t('surah'))}<select id="mSurah">${meta.surahs.map(s => `<option value="${s.n}">${arNum(s.n)}. ${esc(s.ar)}</option>`).join('')}</select></label>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">
+        <label class="field">${esc(t('juz'))}<select id="mJuz">${meta.juz.map((j, i) => `<option value="${i + 1}">${arNum(i + 1)}</option>`).join('')}</select></label>
+        <label class="field">${esc(t('page'))}<input id="mPage" type="number" min="1" max="604" inputmode="numeric"></label>
+      </div>
+    </div>
+    <div class="mb-pop" id="popMore" hidden>
+      <h4>طريقة العرض</h4>
+      <div class="seg" id="mView"><button data-v="1">صفحة واحدة</button><button data-v="2">صفحتان</button></div>
+      <label class="switch"><input type="checkbox" id="mSide"> لوحة التفسير والترجمة</label>
+      <h4>${esc(t('reciter'))}</h4>
+      <select id="mRec">${P.reciters.map(r => `<option value="${r.id}" ${r.id === P.currentReciter() ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+      <button class="btn" id="mFocus" style="width:100%;margin-top:10px">◎ ${esc(t('focus'))}</button>
+    </div>
   </div>
   <div class="mushaf-wrap ${st.side ? '' : 'no-side'}" id="mWrap">
     <div>
@@ -80,7 +94,7 @@ export async function mount(view, ctx) {
         <div class="spread" id="spread"></div>
         <button class="book-nav prev" id="bPrev" aria-label="${esc(t('prev'))}">›</button>
       </div>
-      <p class="small muted" style="text-align:center">التقليب كالمصحف الورقي: اسحب نحو اليمين أو استخدم ← للصفحة التالية، و→ للسابقة. اضغط أي كلمة لعرض تفسير آيتها وترجمتها.</p>
+      <p class="small muted mhint">اسحب لتقليب الصفحة كالمصحف الورقي، واضغط أي كلمة لعرض تفسير آيتها.</p>
     </div>
     <aside class="side-panel card" id="side"></aside>
   </div>`;
@@ -182,10 +196,12 @@ export async function mount(view, ctx) {
     mark();
     const n0 = nums[0];
     const fk = pages[n0 - 1].l.flatMap(l => l[1]).find(w => w[0] === 0);
+    const jz = pj[fk[2] - 1][fk[3] - 1][1];
     $('#mSurah', view).value = fk[2];
-    $('#mJuz', view).value = pj[fk[2] - 1][fk[3] - 1][1];
+    $('#mJuz', view).value = jz;
     $('#mPage', view).value = page;
-    $('#mInfo', view).textContent = `${t('page')} ${arNum(nums.join('–'))} / ٦٠٤`;
+    $('#mSurahName', view).textContent = `${t('surah')} ${meta.surahs[fk[2] - 1].ar}`;
+    $('#mInfo', view).textContent = `${t('page')} ${arNum(nums.join('–'))} · ${t('juz')} ${arNum(jz)}`;
     store.set('lastPage', page);
   }
 
@@ -242,7 +258,7 @@ export async function mount(view, ctx) {
     const [s, a] = w.dataset.k.split(':').map(Number);
     sel = { s, a };
     mark();
-    if (!st.side) { st.side = true; saveSt(); $('#mWrap', view).classList.remove('no-side'); $('#mSide', view).textContent = 'إخفاء اللوحة'; }
+    if (!st.side) { st.side = true; saveSt(); syncMenu(); }
     renderSide();
   });
   spread.addEventListener('mouseover', e => {
@@ -326,7 +342,7 @@ export async function mount(view, ctx) {
 
   function reciterControls(s = 1, a = 1) {
     const max = meta.surahs[s - 1].ayahs;
-    return `<label class="field">${esc(t('reciter'))}<select id="rcSel">${P.reciters.map(r => `<option value="${r.id}" ${r.id === P.currentReciter() ? 'selected' : ''}>${esc(r.name)}${r.ayah ? '' : ' (سور كاملة)'}</option>`).join('')}</select></label>
+    return `<label class="field">${esc(t('reciter'))}<select id="rcSel">${P.reciters.map(r => `<option value="${r.id}" ${r.id === P.currentReciter() ? 'selected' : ''}>${esc(r.name)}${r.ayah || r.timed ? '' : ' (سور كاملة)'}</option>`).join('')}</select></label>
       <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px">
         <label class="field">${esc(t('from'))} ${esc(t('ayah'))}<input type="number" id="rcFrom" min="1" max="${max}" value="${a}"></label>
         <label class="field">${esc(t('to'))} ${esc(t('ayah'))}<input type="number" id="rcTo" min="1" max="${max}" value="${Math.min(max, a + 4)}"></label>
@@ -372,12 +388,30 @@ export async function mount(view, ctx) {
   document.addEventListener('mishkat:ayah', onAyah);
 
   // ---------- عناصر التحكم ----------
-  $('#mSurah', view).onchange = e => goto(meta.surahs[e.target.value - 1].page);
-  $('#mJuz', view).onchange = e => goto(meta.juz[e.target.value - 1][2]);
-  $('#mPage', view).onchange = e => goto(+e.target.value || 1);
-  $('#mSingle', view).onclick = (e) => { st.single = !st.single; saveSt(); e.target.textContent = st.single ? 'صفحتان' : 'صفحة واحدة'; render(0); };
-  $('#mSide', view).onclick = (e) => { st.side = !st.side; saveSt(); $('#mWrap', view).classList.toggle('no-side', !st.side); e.target.textContent = st.side ? 'إخفاء اللوحة' : 'إظهار اللوحة'; requestAnimationFrame(() => $$('.mpage', spread).forEach(fit)); };
-  $('#mFocus', view).onclick = () => import('../app.js').then(m => m.toggleFocus());
+  // ---------- الشريط: قوائم منبثقة للتنقل والخيارات ----------
+  const pops = { mGoto: $('#popGoto', view), mMore: $('#popMore', view) };
+  const closePops = () => Object.entries(pops).forEach(([k, el]) => { el.hidden = true; $('#' + k, view).setAttribute('aria-expanded', 'false'); });
+  Object.entries(pops).forEach(([k, el]) => $('#' + k, view).onclick = (e) => {
+    e.stopPropagation(); const open = el.hidden; closePops(); el.hidden = !open; $('#' + k, view).setAttribute('aria-expanded', String(open));
+  });
+  Object.values(pops).forEach(el => el.addEventListener('click', e => e.stopPropagation()));
+  const onDocClick = () => closePops();
+  document.addEventListener('click', onDocClick);
+  function syncMenu() {
+    $$('#mView button', view).forEach(b => b.classList.toggle('on', (+b.dataset.v === 1) === st.single));
+    $('#mSide', view).checked = st.side;
+    $('#mWrap', view).classList.toggle('no-side', !st.side);
+  }
+  syncMenu();
+  $('#mSurah', view).onchange = e => { goto(meta.surahs[e.target.value - 1].page); closePops(); };
+  $('#mJuz', view).onchange = e => { goto(meta.juz[e.target.value - 1][2]); closePops(); };
+  $('#mPage', view).onchange = e => { goto(+e.target.value || 1); closePops(); };
+  $$('#mView button', view).forEach(b => b.onclick = () => { st.single = +b.dataset.v === 1; saveSt(); syncMenu(); render(0); });
+  $('#mSide', view).onchange = (e) => { st.side = e.target.checked; saveSt(); syncMenu(); requestAnimationFrame(() => $$('.mpage', spread).forEach(fit)); };
+  $('#mRec', view).onchange = (e) => { P.setReciter(e.target.value); if (sel) renderSide(); };
+  $('#mFocus', view).onclick = () => { closePops(); import('../app.js').then(m => m.toggleFocus()); };
+  $('#tNext', view).onclick = () => go(1);
+  $('#tPrev', view).onclick = () => go(-1);
   $('#mPlayPage', view).onclick = () => {
     const k = pages[page - 1].l.flatMap(l => l[1]).filter(w => w[0] === 0);
     const f = k[0], l = k[k.length - 1];
@@ -407,5 +441,5 @@ export async function mount(view, ctx) {
 
   await render(0);
   renderSide();
-  return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mishkat:ayah', onAyah); removeEventListener('resize', onResize); };
+  return () => { document.removeEventListener('click', onDocClick); document.removeEventListener('keydown', onKey); document.removeEventListener('mishkat:ayah', onAyah); removeEventListener('resize', onResize); };
 }

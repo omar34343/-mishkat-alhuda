@@ -54,7 +54,7 @@ export async function mount(view) {
   const items = await local('hadith/nawawi.json');
   const trk = TR_KEY[lang()] || (lang() === 'ar' ? null : 'eng');
   view.innerHTML = `
-  <div class="page-head"><h1>${esc(t('hadith'))}</h1><p>الأربعون النووية للإمام النووي — نصوص مشكولة بتخريجها، مع شرح مبسّط وترجمة، وبطاقة دعوية لكل حديث</p></div>
+  <div class="page-head"><h1>الأربعون النووية</h1><p><a href="#search">← ${esc(t('searchAll'))} في جميع كتب الحديث والآيات</a> • للإمام النووي — نصوص مشكولة بتخريجها، مع شرح مبسّط وترجمة، وبطاقة دعوية لكل حديث</p></div>
   <div class="row" style="margin-bottom:12px"><input type="search" id="hSearch" placeholder="${esc(t('search'))}…" style="flex:1">
     <select id="hTr" style="width:auto"><option value="">بدون ترجمة</option><option value="eng">English</option><option value="fra">Français</option><option value="tur">Türkçe</option><option value="ben">বাংলা</option></select></div>
   <div id="hList" class="grid" style="grid-template-columns:1fr"></div>

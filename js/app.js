@@ -18,7 +18,8 @@ export const ROUTES = [
   { id: 'times',   ic: '◷', group: 2 },
   { id: 'qibla',   ic: '➶', group: 2 },
   { id: 'azkar',   ic: '✿', group: 3 },
-  { id: 'hadith',  ic: '❝', group: 3 },
+  { id: 'search',  ic: '⌕', group: 3, label: 'searchAll' },
+  { id: 'hadith',  ic: '❝', group: 3, hidden: true }, // الأربعون النووية — يُفتح من صفحة البحث
   { id: 'fatwa',   ic: '؟', group: 3 },
   { id: 'zakat',   ic: '٪', group: 3 },
 ];
@@ -80,15 +81,16 @@ function renderNav() {
   const g = GROUPS[lang()] || GROUPS.en;
   let html = '', last = -1;
   for (const r of ROUTES) {
+    if (r.hidden) continue;
     if (r.group !== last && g[r.group]) html += `<div class="group">${esc(g[r.group])}</div>`;
     last = r.group;
-    html += `<a href="#${r.id}" data-route="${r.id}"><span class="ic">${r.ic}</span><span>${esc(t(r.id))}</span></a>`;
+    html += `<a href="#${r.id}" data-route="${r.id}"><span class="ic">${r.ic}</span><span>${esc(t(r.label || r.id))}</span></a>`;
   }
   $('#sidenav').innerHTML = html;
   markNav();
 }
 function markNav() {
-  const id = currentRoute().id;
+  const cur = currentRoute().id, id = cur === 'hadith' ? 'search' : cur;
   $$('#sidenav a').forEach(a => a.classList.toggle('on', a.dataset.route === id));
 }
 
@@ -153,7 +155,7 @@ async function route() {
   const view = $('#view');
   document.body.classList.remove('nav-open');
   markNav();
-  document.title = `${t(id === 'home' ? 'appName' : id)} | ${t('appName')}`;
+  document.title = `${t(id === 'home' ? 'appName' : (ROUTES.find(r => r.id === id)?.label || id))} | ${t('appName')}`;
   view.innerHTML = `<div class="empty"><span class="spinner"></span><p>${esc(t('loading'))}</p></div>`;
   try {
     if (id === 'home') cleanup = await renderHome(view);
@@ -195,7 +197,7 @@ async function renderHome(view) {
   for (let a = a1; a <= a2; a++) text += `${uth[s - 1][a - 1]} ﴿${arNum(a)}﴾ `;
   const src = `${t('surah')} ${sur.ar} — ${t('ayah')} ${a1 === a2 ? arNum(a1) : arNum(a1) + '–' + arNum(a2)}`;
   const last = store.get('lastPage', 1);
-  const tiles = ROUTES.filter(r => r.id !== 'home').map(r => `<a href="#${r.id}"><span class="ic">${r.ic}</span><b>${esc(t(r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('');
+  const tiles = ROUTES.filter(r => r.id !== 'home' && !r.hidden).map(r => `<a href="#${r.id}"><span class="ic">${r.ic}</span><b>${esc(t(r.label || r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('');
 
   view.innerHTML = `
   <section class="hero" aria-label="${esc(t('welcomeDua'))}">
@@ -208,7 +210,7 @@ async function renderHome(view) {
   <div class="home-strip">
     <div class="card" id="homeNext"><div class="muted small">${esc(t('nextPrayer'))}</div><div class="stat-big">—</div><div class="muted small" id="homeNextSub"></div></div>
     <div class="card"><div class="muted small">متابعة القراءة</div><div class="stat-big">${esc(t('page'))} ${arNum(last)}</div><a class="btn sm" href="#mushaf-p${last}">${esc(t('explore'))}</a></div>
-    <div class="card" id="homeKhatma"><div class="muted small">${esc(t('khatma'))}</div><div class="stat-big">—</div></div>
+    ${store.get('khatma') ? `<div class="card" id="homeKhatma"><div class="muted small">${esc(t('khatma'))}</div><div class="stat-big">—</div></div>` : ''}
   </div>
   <h2 style="margin-top:26px">${esc(t('explore'))}</h2>
   <nav class="quick">${tiles}</nav>`;
@@ -229,7 +231,7 @@ async function renderHome(view) {
     box.querySelector('.stat-big').textContent = `${sum.name} ${sum.time}`;
     $('#homeNextSub').textContent = `${sum.city} — ${sum.left}`;
   }).catch(() => {});
-  import('./modules/khatma.js').then(m => m.summary?.()).then(sm => {
+  if (store.get('khatma')) import('./modules/khatma.js').then(m => m.summary?.()).then(sm => {
     const box = $('#homeKhatma'); if (!box || !sm) return;
     box.querySelector('.stat-big').textContent = sm.title;
     box.insertAdjacentHTML('beforeend', `<div class="muted small">${esc(sm.sub)}</div><a class="btn sm" href="#khatma">${esc(t('explore'))}</a>`);
@@ -239,7 +241,7 @@ const DESC = {
   mushaf: 'طبعة مجمع الملك فهد، تفسير، ترجمات، تلاوات', test: 'تسميع بصوتك وتقييم فوري', khatma: 'ورد يومي ومتابعة الإنجاز',
   mutun: 'الجزرية، التحفة، الشاطبية وغيرها', salah: 'الفروض والنوافل والصلوات الخاصة', hajj: 'المناسك خطوة بخطوة',
   sim3d: 'ادخل إلى المشهد وعِش المنسك', times: 'مواقيت دقيقة لكل المدن', qibla: 'بوصلة وحساب دقيق',
-  azkar: 'حصن المسلم مع عدّاد', hadith: 'الأربعون النووية وبطاقات المشاركة', fatwa: 'بحث في فتاوى الشيخ ابن باز', zakat: 'نقد وذهب وتجارة وزروع وأنعام',
+  azkar: 'حصن المسلم مع عدّاد', search: 'بحث فوري في آيات القرآن وكتب الحديث التسعة', fatwa: 'بحث في فتاوى الشيخ ابن باز', zakat: 'نقد وذهب وتجارة وزروع وأنعام',
 };
 
 // ---------- التاريخ ووضع التركيز ----------

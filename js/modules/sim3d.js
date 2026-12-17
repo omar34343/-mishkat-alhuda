@@ -595,26 +595,25 @@ export async function mount(view, ctx) {
   <div class="page-head"><h1>${esc(t('sim3d'))}</h1><p>محاكاة تفاعلية خاصة بالصلاة والعمرة والحج: شاهد الخطوات بجولة موجّهة، أو ادخل إلى المشهد وتجوّل فيه بنفسك</p></div>
   <div class="tabs" id="simTabs"><button data-s="salah">الصلاة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button></div>
   <div class="sim" id="sim">
-    <div class="sim-top">
-      <div class="sim-ctrl" id="simModes">
-        <button class="btn" data-m="guided">جولة موجّهة</button>
-        <button class="btn" data-m="orbit">مدار حر</button>
-        <button class="btn" data-m="fp">دخول المشهد</button>
-        <button class="btn" data-m="eyes" id="eyesBtn">منظور المصلّي</button>
-      </div>
-      <span class="sim-fps" id="simFps">— fps</span>
-    </div>
-    <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع • انقر مرتين لقفل المؤشر</div>
+    <span class="sim-fps" id="simFps">— fps</span>
+    <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</div>
     <div class="joy" id="joy"><i></i></div>
-    <div class="sim-ui">
-      <div class="sim-caption" id="simCap"></div>
-      <div class="sim-steps" id="simSteps"></div>
-      <div class="sim-ctrl">
-        <button class="btn" id="sPrev">→ ${esc(t('prev'))}</button>
-        <button class="btn" id="sPlay">⏸ ${esc(t('pause'))}</button>
-        <button class="btn" id="sNext">${esc(t('next'))} ←</button>
-        <select id="sSpeed" class="btn" style="width:auto"><option value=".5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select>
-      </div>
+  </div>
+  <!-- لوحة الشرح والتحكم أسفل المشهد حتى لا تحجب المحاكاة -->
+  <div class="sim-panel">
+    <div class="sim-ctrl" id="simModes">
+      <button class="btn" data-m="guided">جولة موجّهة</button>
+      <button class="btn" data-m="orbit">مدار حر</button>
+      <button class="btn" data-m="fp">دخول المشهد</button>
+      <button class="btn" data-m="eyes" id="eyesBtn">منظور المصلّي</button>
+    </div>
+    <div class="sim-caption" id="simCap"></div>
+    <div class="sim-steps" id="simSteps"></div>
+    <div class="sim-ctrl sim-play">
+      <button class="btn" id="sPrev" aria-label="${esc(t('prev'))}">→</button>
+      <button class="btn primary" id="sPlay">⏸ ${esc(t('pause'))}</button>
+      <button class="btn" id="sNext" aria-label="${esc(t('next'))}">←</button>
+      <select id="sSpeed" style="width:auto"><option value=".5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select>
     </div>
   </div>
   <p class="small muted">المشاهد تمثيلية تعليمية مبسّطة؛ المقاسات والمسافات تقريبية. يعمل على الحاسوب والجوال، ويخفّض دقة العرض تلقائياً للحفاظ على السلاسة.</p>`;
@@ -895,6 +894,8 @@ export async function mount(view, ctx) {
   $('#sPrev').onclick = () => go(si - 1);
   $('#sNext').onclick = () => go(si + 1);
   $('#sPlay').onclick = (e) => { playing = !playing; e.currentTarget.textContent = playing ? `⏸ ${t('pause')}` : `▶ ${t('play')}`; };
+  // عند الدخول إلى المشهد نُمرّر الصفحة ليظهر المشهد كاملاً
+  $('#simModes [data-m="fp"]').addEventListener('click', () => host.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   $('#sSpeed').onchange = (e) => { speed = +e.target.value; };
   const onVis = () => { if (document.hidden) eng.clock.stop(); else eng.clock.start(); };
   document.addEventListener('visibilitychange', onVis);

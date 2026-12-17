@@ -17,7 +17,7 @@ function schedule(plan) {
 
 export function summary() {
   const p = store.get('khatma');
-  if (!p) return { title: 'لا توجد ختمة', sub: 'ابدأ خطتك الآن' };
+  if (!p) return null; // لا تُعرض بطاقة الختمة في الرئيسية إن لم توجد ختمة جارية
   const done = Object.keys(p.done || {}).length;
   const idx = Math.min(p.days - 1, Math.max(0, dayDiff(p.date, todayKey())));
   const s = schedule(p)[idx];
