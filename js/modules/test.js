@@ -1,0 +1,253 @@
+// =====================================================================
+//  اختبار الحفظ التفاعلي بالصوت — يقرأ المستخدم بصوته عبر الميكروفون
+//  فيتعرّف النظام على التلاوة ويطابقها كلمةً كلمة مع نص المصحف، وينبّه
+//  عند التوقف أو الخطأ، وينتقل بين الأسئلة بسلاسة. طول السؤال ≈ نصف وجه.
+// =====================================================================
+import { Q, store, $, $$, esc, arNum, normAr, toast, clamp } from '../core/util.js';
+import { t } from '../core/i18n.js';
+import * as P from '../core/player.js';
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+// مقارنة مرنة: تُهمل «ال» والواو/الفاء الملتصقة، وتسمح بفرق حرف واحد في الكلمات الطويلة
+const strip = (w) => w.replace(/^(و|ف)(?=..)/, '').replace(/^ال(?=..)/, '');
+const same = (a, b) => a === b || strip(a) === strip(b) || (a.length > 3 && lev(strip(a), strip(b)) <= 1);
+
+export async function mount(view) {
+  const [meta, pages, pj, uth, simple] = await Promise.all([Q.meta(), Q.pages(), Q.pagejuz(), Q.uthmani(), Q.simple()]);
+  const cfg = Object.assign({ juz: 1, dir: 'fromNas', count: 5, hidden: true, autoNext: true }, store.get('testCfg', {}));
+  let quiz = null, recog = null, listening = false;
+
+  // ---------- بناء الأسئلة: كل سؤال = آيات تبدأ في نصف صفحة ----------
+  function halfSegments(pFrom, pTo) {
+    const segs = [];
+    for (let p = pFrom; p <= pTo; p++) {
+      const first = new Map();
+      pages[p - 1].l.forEach(([ln, ws]) => ws.forEach(w => { if (w[0] === 0) { const k = `${w[2]}:${w[3]}`; if (!first.has(k)) first.set(k, ln); } }));
+      const starts = [...first.entries()].filter(([k]) => { const [s, a] = k.split(':').map(Number); return pj[s - 1][a - 1][0] === p; });
+      for (const half of [0, 1]) {
+        const keys = starts.filter(([, ln]) => half ? ln > 8 : ln <= 8).map(([k]) => k.split(':').map(Number));
+        if (keys.length) segs.push({ page: p, half, keys });
+      }
+    }
+    return segs;
+  }
+  function makeQuiz() {
+    const juzNums = cfg.dir === 'fromNas' ? Array.from({ length: cfg.juz }, (_, i) => 30 - i) : Array.from({ length: cfg.juz }, (_, i) => i + 1);
+    const pFrom = Math.min(...juzNums.map(j => meta.juz[j - 1][2]));
+    const lastJ = Math.max(...juzNums);
+    const pTo = lastJ === 30 ? 604 : meta.juz[lastJ][2] - 1;
+    let segs = halfSegments(pFrom, pTo);
+    // اختيار موزّع على النطاق كله (طبقي) مع عشوائية داخل كل طبقة
+    const n = clamp(cfg.count, 1, segs.length);
+    const chosen = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(i * segs.length / n), b = Math.floor((i + 1) * segs.length / n);
+      chosen.push(segs[a + Math.floor(Math.random() * Math.max(1, b - a))]);
+    }
+    chosen.sort(() => Math.random() - .5);
+    return chosen.map(seg => {
+      // ضمان حدّ أدنى من الكلمات (للآيات القصيرة) — نكمل بالآيات التالية
+      const keys = [...seg.keys];
+      let words = keys.flatMap(([s, a]) => normAr(simple[s - 1][a - 1]).split(' '));
+      while (words.length < 14) {
+        let [s, a] = keys[keys.length - 1];
+        if (a < meta.surahs[s - 1].ayahs) a++; else if (s < 114) { s++; a = 1; } else break;
+        keys.push([s, a]); words = words.concat(normAr(simple[s - 1][a - 1]).split(' '));
+      }
+      const display = keys.flatMap(([s, a]) => uth[s - 1][a - 1].split(/\s+/).map(w => ({ w, s, a })));
+      return { page: seg.page, half: seg.half, keys, words, display, ptr: 0, marks: [], mistakes: 0, score: null };
+    });
+  }
+
+  // ---------- الشاشات ----------
+  function renderSetup() {
+    view.innerHTML = `
+    <div class="page-head"><h1>${esc(t('test'))}</h1><p>حدّد نطاق الحفظ واتجاهه وعدد الأسئلة، ثم اقرأ بصوتك؛ يتابع النظام تلاوتك كلمةً كلمة وينبّهك عند الخطأ أو التوقف. طول كل سؤال قرابة نصف وجه.</p></div>
+    ${SR ? '' : `<div class="warn">متصفحك لا يدعم التعرّف على الكلام. استخدم Chrome أو Edge على الحاسوب أو Android للتقييم الآلي، أو تابع بوضع التسميع الذاتي (تسجيل صوتك ثم مقارنته بالنص).</div>`}
+    <div class="grid two" style="margin-top:12px">
+      <div class="card">
+        <label class="field">عدد الأجزاء (نطاق الحفظ)<input type="range" id="tJuz" min="1" max="30" value="${cfg.juz}"><b id="tJuzV"></b></label>
+        <div class="field" style="margin-top:10px">اتجاه الحفظ
+          <div class="chips"><button class="chip" data-dir="fromNas">من سورة الناس</button><button class="chip" data-dir="fromBaqara">من سورة البقرة</button></div></div>
+        <label class="field" style="margin-top:10px">عدد الأسئلة<input type="number" id="tCount" min="1" max="50" value="${cfg.count}"></label>
+        <label class="row small" style="margin-top:10px"><input type="checkbox" id="tHidden" ${cfg.hidden ? 'checked' : ''}> إخفاء النص حتى أتلوه (اختبار حقيقي)</label>
+        <label class="row small"><input type="checkbox" id="tAuto" ${cfg.autoNext ? 'checked' : ''}> الانتقال التلقائي للسؤال التالي</label>
+        <button class="btn primary" id="tGo" style="margin-top:12px;width:100%">${esc(t('start'))}</button>
+      </div>
+      <div class="card"><h3>كيف يعمل؟</h3><ol>
+        <li>يظهر لك مطلع المقطع (أول كلمات الآية)، ويمكنك سماعه بصوت القارئ.</li>
+        <li>اضغط زر الميكروفون واتلُ من حفظك بتؤدة وصوت واضح.</li>
+        <li>تتلوّن الكلمات بالأخضر عند صحتها، وبالأحمر عند تجاوزها أو الخطأ فيها.</li>
+        <li>إن توقفت أكثر من 5 ثوانٍ ظهر تنبيه بالكلمة التالية.</li>
+        <li>في النهاية تحصل على تقرير بالدرجة ومواضع الضعف مع روابط مراجعتها في المصحف.</li></ol>
+        <p class="small muted">التعرّف على التلاوة يعتمد على خدمة الكلام في متصفحك؛ قد لا يلتقط بعض أحكام التجويد، فالغرض ضبط الحفظ والترتيب لا الحكم على الأداء.</p></div>
+    </div>`;
+    const upd = () => {
+      cfg.juz = +$('#tJuz').value; cfg.count = +$('#tCount').value || 5; cfg.hidden = $('#tHidden').checked; cfg.autoNext = $('#tAuto').checked;
+      const js = cfg.dir === 'fromNas' ? `من الجزء ${arNum(30)} إلى ${arNum(31 - cfg.juz)}` : `من الجزء ${arNum(1)} إلى ${arNum(cfg.juz)}`;
+      $('#tJuzV').textContent = `${arNum(cfg.juz)} — ${js}`;
+      $$('[data-dir]').forEach(b => b.classList.toggle('on', b.dataset.dir === cfg.dir));
+      store.set('testCfg', cfg);
+    };
+    $$('[data-dir]').forEach(b => b.onclick = () => { cfg.dir = b.dataset.dir; upd(); });
+    ['#tJuz', '#tCount', '#tHidden', '#tAuto'].forEach(s => $(s).oninput = upd);
+    upd();
+    $('#tGo').onclick = () => { quiz = { qs: makeQuiz(), i: 0 }; renderQ(); };
+  }
+
+  let stallTimer = null, lastProgress = 0, recorder = null, chunks = [];
+  function renderQ() {
+    const q = quiz.qs[quiz.i];
+    const [s0, a0] = q.keys[0];
+    const sur = meta.surahs[s0 - 1];
+    const lead = q.display.slice(0, Math.min(4, q.display.length)).map(d => d.w).join(' ');
+    view.innerHTML = `
+    <div class="page-head"><h1>${esc(t('test'))}</h1><p>السؤال ${arNum(quiz.i + 1)} من ${arNum(quiz.qs.length)} — ${esc(sur.ar)}، ${esc(t('page'))} ${arNum(q.page)} (${q.half ? 'النصف الثاني' : 'النصف الأول'})</p></div>
+    <div class="meter"><i style="width:${quiz.i / quiz.qs.length * 100}%"></i></div>
+    <div class="card" style="margin-top:12px">
+      <div class="row"><span class="muted">ابدأ من قوله تعالى:</span><b class="quran" style="font-size:26px">${esc(lead)}…</b>
+        <span class="spacer"></span><button class="btn sm" id="qHear">▶ اسمع المطلع</button></div>
+      <div style="display:grid;place-items:center;margin:18px 0;gap:8px">
+        <button class="mic-btn" id="qMic" aria-label="ميكروفون">🎙</button>
+        <span class="muted small" id="qState">${SR ? 'اضغط وابدأ التلاوة' : 'اضغط للتسجيل (تسميع ذاتي)'}</span>
+      </div>
+      <div class="note" id="qHint" hidden></div>
+      <div class="recite" id="qText"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="qReveal">إظهار النص</button>
+        <button class="btn" id="qSkip">تخطَّ</button>
+        <span class="spacer"></span>
+        <span class="badge" id="qScore"></span>
+        <button class="btn primary" id="qNext">${quiz.i < quiz.qs.length - 1 ? t('next') : 'النتيجة'} ←</button>
+      </div>
+      <div id="qSelf" class="row" style="margin-top:10px" hidden>
+        <span class="muted small">قيّم تسميعك:</span><button class="btn sm" data-self="1">أتقنت</button><button class="btn sm" data-self="0.7">أخطاء يسيرة</button><button class="btn sm" data-self="0.3">لم أحفظ جيداً</button>
+      </div>
+      <audio id="qRec" controls hidden style="width:100%;margin-top:10px"></audio>
+    </div>`;
+    paint(q);
+    $('#qHear').onclick = () => P.playRange(s0, a0, a0);
+    $('#qMic').onclick = () => listening ? stopListen() : startListen(q);
+    $('#qReveal').onclick = () => { q.revealed = true; paint(q); if (!SR) $('#qSelf').hidden = false; };
+    $('#qSkip').onclick = () => { q.score = q.score ?? 0; next(); };
+    $('#qNext').onclick = () => { finishQ(q); next(); };
+    $$('[data-self]').forEach(b => b.onclick = () => { q.score = +b.dataset.self; next(); });
+  }
+
+  function paint(q) {
+    $('#qText').innerHTML = q.display.map((d, i) => {
+      const m = q.marks[i];
+      const cls = m === 1 ? 'ok' : m === -1 ? 'bad' : (cfg.hidden && !q.revealed && i >= 4 ? 'hidden' : '');
+      return `<span class="w ${cls} ${i === q.ptr && listening ? 'cur' : ''}">${esc(d.w)}</span>`;
+    }).join(' ');
+    const ok = q.marks.filter(x => x === 1).length;
+    $('#qScore').textContent = `${arNum(ok)} / ${arNum(q.display.length)}`;
+  }
+
+  // مطابقة الكلام المتعرَّف عليه بالكلمات المتوقعة (بنافذة تسامح للتجاوز)
+  function align(q, transcript) {
+    const heard = normAr(transcript).split(' ').filter(Boolean);
+    const exp = q.display.map(d => normAr(d.w).replace(/\s/g, ''));
+    let p = 0; const marks = [];
+    for (let hi = 0; hi < heard.length; hi++) {
+      if (p >= exp.length) break;
+      const h = heard[hi], h2 = h + (heard[hi + 1] || '');
+      let found = -1, merged = false;
+      for (let k = 0; k <= 3 && p + k < exp.length; k++) {
+        if (same(h, exp[p + k])) { found = p + k; break; }
+        // كلمة رسمها العثماني متصل ويُنطق كلمتين (مثل: يا أيها)
+        if (heard[hi + 1] && same(h2, exp[p + k])) { found = p + k; merged = true; break; }
+      }
+      if (found >= 0) { for (let j = p; j < found; j++) marks[j] = -1; marks[found] = 1; p = found + 1; if (merged) hi++; }
+    }
+    return { marks, ptr: p };
+  }
+
+  async function startListen(q) {
+    // تسجيل الصوت لإعادة الاستماع (اختياري)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recorder = new MediaRecorder(stream); chunks = [];
+      recorder.ondataavailable = e => chunks.push(e.data);
+      recorder.onstop = () => { stream.getTracks().forEach(t => t.stop()); const a = $('#qRec'); if (a) { a.src = URL.createObjectURL(new Blob(chunks)); a.hidden = false; } };
+      recorder.start();
+    } catch { if (!SR) return toast('لا يمكن الوصول إلى الميكروفون'); }
+    listening = true;
+    $('#qMic').classList.add('rec'); $('#qState').textContent = 'أستمع… اتلُ الآن';
+    if (!SR) return;
+    recog = new SR();
+    recog.lang = 'ar-SA'; recog.continuous = true; recog.interimResults = true; recog.maxAlternatives = 1;
+    let finalText = '';
+    recog.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) finalText += ' ' + e.results[i][0].transcript;
+        else interim += ' ' + e.results[i][0].transcript;
+      }
+      const { marks, ptr } = align(q, finalText + ' ' + interim);
+      if (ptr > q.ptr) { lastProgress = Date.now(); $('#qHint').hidden = true; }
+      q.marks = marks; q.ptr = Math.max(q.ptr, ptr);
+      paint(q);
+      if (q.ptr >= q.display.length) { stopListen(); finishQ(q); if (cfg.autoNext) setTimeout(next, 1800); }
+    };
+    recog.onerror = (e) => { if (e.error === 'not-allowed') toast('اسمح بالوصول إلى الميكروفون من إعدادات المتصفح'); };
+    recog.onend = () => { if (listening) try { recog.start(); } catch {} }; // استمرار الاستماع
+    recog.start();
+    lastProgress = Date.now();
+    clearInterval(stallTimer);
+    stallTimer = setInterval(() => {
+      if (!listening) return;
+      if (Date.now() - lastProgress > 5000 && q.ptr < q.display.length) {
+        const h = $('#qHint'); h.hidden = false;
+        h.innerHTML = `تنبيه: الكلمة التالية <b class="quran" style="font-size:22px">${esc(q.display[q.ptr].w)}</b>`;
+        q.mistakes++; lastProgress = Date.now();
+      }
+    }, 1000);
+  }
+  function stopListen() {
+    listening = false; clearInterval(stallTimer);
+    try { recog?.stop(); } catch {}
+    try { recorder?.state === 'recording' && recorder.stop(); } catch {}
+    const mic = $('#qMic'); if (mic) { mic.classList.remove('rec'); $('#qState').textContent = SR ? 'توقف الاستماع' : 'انتهى التسجيل — أظهر النص وقيّم نفسك'; }
+    if (!SR) $('#qSelf').hidden = false;
+  }
+  function finishQ(q) {
+    if (q.score != null && !SR) return;
+    const ok = q.marks.filter(x => x === 1).length;
+    const bad = q.marks.filter(x => x === -1).length;
+    if (SR) q.score = Math.max(0, (ok - q.mistakes * 0.5) / q.display.length);
+    q.bad = bad;
+  }
+  function next() {
+    stopListen(); P.stop();
+    if (quiz.i < quiz.qs.length - 1) { quiz.i++; renderQ(); } else renderResult();
+  }
+  function renderResult() {
+    const qs = quiz.qs;
+    const avg = qs.reduce((a, q) => a + (q.score || 0), 0) / qs.length;
+    const grade = avg >= .95 ? 'ممتاز — ما شاء الله' : avg >= .85 ? 'جيد جداً' : avg >= .7 ? 'جيد' : 'يحتاج إلى مراجعة';
+    const hist = store.get('testHist', []); hist.unshift({ at: Date.now(), avg, n: qs.length, juz: cfg.juz, dir: cfg.dir }); store.set('testHist', hist.slice(0, 30));
+    view.innerHTML = `
+    <div class="page-head"><h1>${esc(t('score'))}</h1><p>${esc(grade)}</p></div>
+    <div class="grid"><div class="card"><div class="muted small">المعدل</div><div class="stat-big">${arNum(Math.round(avg * 100))}%</div></div>
+      <div class="card"><div class="muted small">${esc(t('questions'))}</div><div class="stat-big">${arNum(qs.length)}</div></div></div>
+    <div class="scroll card" style="margin-top:14px"><table><thead><tr><th>#</th><th>الموضع</th><th>الدرجة</th><th>تجاوز/أخطاء</th><th></th></tr></thead><tbody>
+    ${qs.map((q, i) => { const [s, a] = q.keys[0]; return `<tr><td>${arNum(i + 1)}</td><td>${esc(meta.surahs[s - 1].ar)} ${arNum(a)} — ص ${arNum(q.page)}</td><td>${arNum(Math.round((q.score || 0) * 100))}%</td><td>${arNum((q.bad || 0) + (q.mistakes || 0))}</td><td><a class="btn sm" href="#mushaf-${s}:${a}">راجع</a></td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:14px"><button class="btn primary" id="rAgain">اختبار جديد</button><button class="btn" id="rSame">إعادة نفس الأسئلة</button></div>`;
+    $('#rAgain').onclick = renderSetup;
+    $('#rSame').onclick = () => { quiz.qs.forEach(q => Object.assign(q, { ptr: 0, marks: [], mistakes: 0, score: null, revealed: false })); quiz.i = 0; renderQ(); };
+  }
+
+  renderSetup();
+  return () => { stopListen(); };
+}
