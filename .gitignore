@@ -1,0 +1,4 @@
+# مخرجات وسيطة لبناء المجسمات (يُعاد توليدها)
+assets/models/raw/
+tools/blender/tex/
+__pycache__/

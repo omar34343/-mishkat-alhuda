@@ -1048,3 +1048,12 @@ a.hs:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
 .ts-desc p { margin: 0; }
 .tp-tbar i { background: linear-gradient(90deg, #b8860b, #f5d77c 45%, var(--c)); }
 @media (prefers-reduced-motion: reduce) { .ts-spot.pulse, .ts-card.speaking .ts-cord, .ts-card.speaking .ts-fold.l, .ts-card.speaking .ts-fold.r { animation: none; } }
+
+/* ===== شاشة تحميل مجسمات المحاكاة ===== */
+.sim-load { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, rgb(11 58 49 / .92), rgb(4 24 20 / .96)); }
+.sim-load-box { width: min(320px, 86%); display: grid; gap: 10px; text-align: center; color: #f6e7bd; }
+.sim-load-box b { font-size: 16px; }
+.sim-load-bar { height: 10px; border-radius: 99px; background: rgb(255 255 255 / .12); overflow: hidden; border: 1px solid rgb(217 180 90 / .5); }
+.sim-load-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #b8860b, #f5d77c, #2fa58a); transition: width .25s; }
+.sim-load-box small { opacity: .8; }
+.sim-load-err p { margin: 0 0 8px; font-size: 13px; opacity: .9; }

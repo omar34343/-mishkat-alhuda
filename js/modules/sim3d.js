@@ -1,6 +1,9 @@
 // =====================================================================
 //  المحاكاة ثلاثية الأبعاد — للصلاة والعمرة والحج فقط
-//  مشاهد إجرائية خفيفة (بلا نماذج خارجية) مبنية بـ three.js:
+//  المجسمات الرئيسية ملفات GLB منفصلة عن الكود (assets/models، مبنية في Blender عبر tools/blender):
+//   person.glb (الشخص بالإحرام أو الثوب + هيكل عظمي)، mosque.glb (المسجد)، kaaba.glb (الكعبة والمطاف)
+//  تُحمَّل بـ GLTFLoader/DRACOLoader مع شاشة تحميل، وتُحرَّك الشخصيات بـ AnimationMixer.
+//  ما تبقى (المسعى والأروقة ومشاهد المشاعر) مشاهد إجرائية خفيفة:
 //   • الصلاة: مصلٍّ داخل مسجد يؤدي ركعتين بحركات دقيقة + منظور المصلي نفسه
 //   • العمرة: المسجد الحرام والكعبة والمطاف والمسعى، وحاج يطوف ويسعى
 //   • الحج: خريطة المشاعر (منى، مزدلفة، عرفات) ومحطات تفصيلية لكل نسك
@@ -13,6 +16,10 @@ import { $, $$, esc, arNum, store } from '../core/util.js';
 import { t } from '../core/i18n.js';
 import * as N from '../core/narrator.js';
 import * as PL from '../core/player.js';
+import * as AS from './sim3d-assets.js';
+
+// المجسمات المحمّلة (تُملأ قبل بناء المشاهد؛ إن تعذّر التحميل تُستخدم البدائل الإجرائية)
+const GL = { person: null, mosque: null, kaaba: null };
 
 // آيات تُتلى في شرح بعض الخطوات — بصوت الشيخ محمد صديق المنشاوي حصراً
 const STEP_AYAH = [[/قراءة الفاتحة/, [1, 1, 7]], [/القيام للركعة الثانية/, [112, 1, 4]], [/ركعتا الطواف/, [2, 125, 125]], [/الرقيّ على الصفا|السعي بين/, [2, 158, 158]], [/الطواف سبعة|الطواف \(/, [2, 201, 201]], [/النفرة إلى مزدلفة/, [2, 199, 199]], [/المبيت بمزدلفة/, [2, 198, 198]], [/طواف الإفاضة/, [22, 29, 29]]];
@@ -37,6 +44,8 @@ class Engine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     host.prepend(this.renderer.domElement);
+    // إضاءة محيطية واقعية (PMREM + RoomEnvironment) لانعكاسات الذهب والرخام والقماش
+    this.envMap = AS.roomEnvironment(this.renderer);
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 6000);
     this.scene = new THREE.Scene();
     this.clock = { last: performance.now(), paused: false, getDelta() { const n = performance.now(), d = (n - this.last) / 1000; this.last = n; return this.paused ? 0 : d; }, stop() { this.paused = true; }, start() { this.paused = false; this.last = performance.now(); } };
@@ -95,6 +104,7 @@ class Engine {
     this.scene.traverse(o => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { x.map?.dispose?.(); x.dispose?.(); }); });
     this.scene.clear();
     this.scene.fog = null;
+    this.scene.environment = this.envMap; this.scene.environmentIntensity = .18;
   }
   dispose() {
     this.running = false; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.fp.enable(false);
@@ -242,7 +252,19 @@ function clouds(scene, n = 14, r = 1400, y = 420) {
 // ---------------------------------------------------------------------
 //  الشخص (هيكل مفصلي) ووضعيات الصلاة
 // ---------------------------------------------------------------------
-function makePerson({ ihram = false, robe = 0xf4f1ea, skin = 0xc99a6e, scale = 1 } = {}) {
+// الشخص: من مجسم GLB إن توفّر (هيكل عظمي + ملابس واقعية)، وإلا البديل الإجرائي
+function makePerson(opts = {}) {
+  if (GL.person) {
+    const { ihram = false, robe = null, skin = null } = opts;
+    // لون البشرة يُضرب في نسيج الجلد الفاتح، فنخففه حتى لا يغمق كثيراً
+    const sk = skin == null ? null : new THREE.Color(skin).lerp(new THREE.Color(0xffffff), .42);
+    const p = new AS.Person(GL.person, { outfit: ihram ? 'ihram' : 'thobe', skin: sk, robe: robe === 0xf4f1ea || robe === 0xf7f5ef ? null : robe });
+    p.isGLB = true;
+    return p;
+  }
+  return makeProcPerson(opts);
+}
+function makeProcPerson({ ihram = false, robe = 0xf4f1ea, skin = 0xc99a6e, scale = 1 } = {}) {
   const root = new THREE.Group(), J = {};
   const mSkin = M.std(skin, { roughness: .7 }), mRobe = M.std(robe, { roughness: .95 });
   const bone = (len, rad, mat) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(rad, len, 4, 10), mat); m.castShadow = true; return m; };
@@ -308,6 +330,10 @@ function applyPose(person, a, b = a, k = 1) {
 }
 // مشغّل تسلسل الوضعيات بانتقالات ناعمة
 function poser(person) {
+  if (person.isGLB) {  // AnimationMixer: انتقالات ناعمة بين مقاطع الوضعيات
+    let target = P.stand;
+    return { set(p, d = .8) { target = p; person.pose(p, d); }, now(p) { target = p; person.now(p); }, update(dt) { person.update(dt); }, get target() { return target; } };
+  }
   let from = P.stand, to = P.stand, k = 1, dur = .8;
   return {
     set(p, d = .8) { from = snap(); to = p; k = 0; dur = d; },
@@ -321,15 +347,23 @@ function poser(person) {
     return o;
   }
 }
-function walkCycle(person, phase) {
+function walkPose(phase) {
   const s = Math.sin(phase);
   const p = { ...P.stand, armL: A(.35 * s, 0, -.08), armR: A(-.35 * s, 0, .08), thighL: A(-.4 * s), thighR: A(.4 * s), shinL: A(-.25 - .2 * Math.max(0, s)), shinR: A(-.25 - .2 * Math.max(0, -s)) };
   p.y = .95 - Math.abs(Math.cos(phase)) * .02;
-  applyPose(person, p);
+  return p;
+}
+function walkCycle(person, phase) {
+  if (person.isGLB) { person.walkAt(phase, walkPose); return; }
+  applyPose(person, walkPose(phase));
 }
 
 // حشود: InstancedMesh لأجساد ورؤوس مبسّطة
-function crowd(scene, n, { color = 0xffffff, mixed = false } = {}) {
+function crowd(scene, n, opts = {}) {
+  if (GL.person) { const c = AS.crowdFrom(GL.person, n, { kind: opts.kind || 'CrowdIhram', mixed: opts.mixed }); scene.add(c.mesh); return c; }
+  return procCrowd(scene, n, opts);
+}
+function procCrowd(scene, n, { color = 0xffffff, mixed = false } = {}) {
   const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.2, .9, 2, 8), M.lam(color), n);
   const head = new THREE.InstancedMesh(new THREE.SphereGeometry(.12, 8, 6), M.lam(0xc49a6c), n);
   if (mixed) { const c = new THREE.Color(); for (let i = 0; i < n; i++) { c.set(Math.random() < .7 ? 0xffffff : [0x222222, 0x2b3a55, 0x6b4e3d][i % 3]); body.setColorAt(i, c); } }
@@ -351,6 +385,7 @@ function crowd(scene, n, { color = 0xffffff, mixed = false } = {}) {
 //  المشاهد
 // ---------------------------------------------------------------------
 function buildMosque(scene) {
+  if (GL.mosque) return buildMosqueGLB(scene);
   scene.background = new THREE.Color(0x1a1410);
   lights(scene, { sun: .5, hemi: .55, sky: 0xffe9c4, ground: 0x3b2a1a, sunPos: [6, 12, 8], size: 12 });
   const carpet = canvasTex(256, 256, (g, w, h) => {
@@ -413,17 +448,32 @@ function buildMosque(scene) {
   const qibla = label('القبلة ↑', { size: .8 }); qibla.position.set(0, 4.4, -13.2); scene.add(qibla);
 }
 
-function buildHaram(scene, { crowdN = 1400 } = {}) {
-  scene.background = null;
-  skyDome(scene, '#5f9bd6', '#f3e2bf');
-  scene.fog = new THREE.Fog(0xf0e0c0, 160, 900);
-  lights(scene, { sun: 2.1, hemi: .8, sunPos: [60, 120, 40], size: 70 });
-  const marble = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(160,160,170,.25)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(Math.random() * w, Math.random() * h); g.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h); g.stroke(); } g.strokeStyle = 'rgba(120,120,120,.35)'; g.strokeRect(0, 0, w, h); }, [40, 40]);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64), M.std(0xffffff, { map: marble, roughness: .35 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  // الكعبة المشرفة
-  const K = new THREE.Group(); K.rotation.y = -Math.PI / 4; scene.add(K);
-  const W = 12, D = 10, H = 13;
+// مسجد من mosque.glb: أضواء نقطية عند العناصر الفارغة Light_* + ضوء موجّه للظلال
+function buildMosqueGLB(scene) {
+  scene.background = new THREE.Color(0x15110d);
+  scene.environmentIntensity = .32;
+  const m = AS.instance(GL.mosque);
+  m.traverse(o => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; if (o.material?.emissive && o.material.emissiveIntensity > 0) o.material.toneMapped = true; } });
+  scene.add(m);
+  scene.add(new THREE.HemisphereLight(0xffe7c2, 0x3b2a1a, .55));
+  m.updateMatrixWorld(true);
+  const pos = new THREE.Vector3();
+  m.traverse(o => {
+    if (o.name.startsWith('Light_')) {
+      o.getWorldPosition(pos);
+      const main = o.name === 'Light_Chandelier';
+      const l = new THREE.PointLight(0xffd59a, main ? 26 : 12, main ? 16 : 11, 1.6); l.position.copy(pos); scene.add(l);
+    }
+    if (o.name.startsWith('Window_')) { o.getWorldPosition(pos); const l = new THREE.PointLight(0xfff0d0, 3.2, 6, 2); l.position.copy(pos); scene.add(l); }
+  });
+  // ضوء علوي من الثريا يُسقط ظلال المصلين على السجاد
+  const sp = new THREE.SpotLight(0xffe2b0, 60, 14, .75, .6, 1.4); sp.position.set(0, 6.5, -1.5); sp.target.position.set(0, 0, 1);
+  sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -.0004; scene.add(sp, sp.target);
+  const qibla = label('القبلة ↑', { size: .8 }); qibla.position.set(0, 4.4, -13.2); scene.add(qibla);
+}
+
+// البديل الإجرائي للكعبة (عند تعذّر تحميل المجسم)
+function buildKaabaProc(K, W, D, H) {
   const kiswa = canvasTex(512, 512, (g, w, h) => {
     g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(40,40,46,.9)'; g.lineWidth = 2;
@@ -456,6 +506,29 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   const maqam = new THREE.Group(); maqam.position.set(W / 2 - 3, 0, -D / 2 - 11); K.add(maqam);
   const mq = new THREE.Mesh(new THREE.CylinderGeometry(.75, .9, 2.2, 8), M.std(0xd4af37, { metalness: .85, roughness: .3, transparent: true, opacity: .9 })); mq.position.y = 1.1; maqam.add(mq);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(.75, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.std(0xd4af37, { metalness: .9, roughness: .25 })); dome.position.y = 2.2; maqam.add(dome);
+}
+
+// الكعبة والمطاف من kaaba.glb (يحلّ محل الصندوق والزخارف الإجرائية)
+function addKaabaGLB(K) {
+  const k = AS.instance(GL.kaaba);
+  k.position.y = .015;
+  k.traverse(o => { if (o.isMesh) { o.castShadow = o.name !== 'Mataf'; o.receiveShadow = true; } });
+  K.add(k);
+}
+
+function buildHaram(scene, { crowdN = 1400 } = {}) {
+  scene.background = null;
+  skyDome(scene, '#5f9bd6', '#f3e2bf');
+  scene.fog = new THREE.Fog(0xf0e0c0, 160, 900);
+  scene.environmentIntensity = .6;
+  lights(scene, { sun: 2.1, hemi: .8, sunPos: [60, 120, 40], size: 70 });
+  const marble = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(160,160,170,.25)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(Math.random() * w, Math.random() * h); g.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h); g.stroke(); } g.strokeStyle = 'rgba(120,120,120,.35)'; g.strokeRect(0, 0, w, h); }, [40, 40]);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64), M.std(0xffffff, { map: marble, roughness: .35 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  // الكعبة المشرفة
+  const K = new THREE.Group(); K.rotation.y = -Math.PI / 4; scene.add(K);
+  const W = 12, D = 10, H = 13;
+  if (GL.kaaba) addKaabaGLB(K); else buildKaabaProc(K, W, D, H);
   const world = (local) => K.localToWorld(local.clone());
   K.updateMatrixWorld();
   const P = { stone: world(V3(W / 2 + 1.4, 0, -D / 2 - 1.4)), maqam: world(V3(W / 2 - 3, 0, -D / 2 - 11)), yamani: world(V3(W / 2 + 1, 0, D / 2 + 1)), door: world(V3(W / 2 - 2.4, 0, -D / 2 - 3)) };
@@ -696,6 +769,12 @@ export async function mount(view, ctx) {
     <span class="sim-fps" id="simFps">— fps</span>
     <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</div>
     <div class="joy" id="joy"><i></i></div>
+    <div class="sim-load" id="simLoad" hidden><div class="sim-load-box">
+      <b id="simLoadT">جارٍ تحميل المجسمات ثلاثية الأبعاد…</b>
+      <div class="sim-load-bar"><i id="simLoadBar"></i></div>
+      <small id="simLoadTxt">٠٪</small>
+      <div class="sim-load-err" id="simLoadErr" hidden><p id="simLoadMsg"></p><button class="btn sm primary" id="simRetry">إعادة المحاولة</button> <button class="btn sm" id="simSimple">متابعة بالمشهد المبسّط</button></div>
+    </div></div>
   </div>
   <!-- لوحة الشرح والتحكم أسفل المشهد حتى لا تحجب المحاكاة -->
   <div class="sim-panel">
@@ -778,7 +857,7 @@ export async function mount(view, ctx) {
       if (name === 'miqat') { buildMiqat(eng.scene); env.haram = null; }
       else { env.haram = buildHaram(eng.scene); eng.updaters.add(env.haram.upd); }
       eng.scene.add(me.root);
-      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else if (walk) { phase += dt * walk.cadence * speed; walkCycle(me, phase); } });
+      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else if (walk) { phase += dt * walk.cadence * speed; walkCycle(me, phase); me.update?.(dt); } });
       eng.fp.ground = () => 0; eng.fp.bounds = name === 'miqat' ? 120 : 125; eng.fp.center = V3(name === 'miqat' ? 0 : 20, 0, name === 'miqat' ? 0 : -60); eng.fp.speed = 4; eng.fp.eye = 1.65;
       stage = name;
     };
@@ -792,6 +871,7 @@ export async function mount(view, ctx) {
       cam: () => [V3(0, 70, 55), V3(0, 0, 0)],
       run: (cap) => {
         mode = 'walk'; walk = { cadence: 7 };
+        me.setOutfit?.('idtiba'); // الاضطباع في طواف العمرة: كشف الكتف الأيمن
         const a0 = Math.atan2(-env.haram.P.stone.z, env.haram.P.stone.x);
         return (tt, k) => {
           const laps = k * 7, a = a0 + laps * Math.PI * 2, lap = Math.min(7, Math.floor(laps) + 1);
@@ -809,6 +889,7 @@ export async function mount(view, ctx) {
       cam: () => [V3(env.haram.P.MX + 8, 5, env.haram.P.SAFA - 26), V3(env.haram.P.MX, 1.2, env.haram.P.SAFA)],
       run: (cap) => {
         mode = 'walk'; walk = { cadence: 7 };
+        me.setOutfit?.('ihram');
         const { MX, SAFA, MARWA, G1, G2 } = env.haram.P;
         return (tt, k) => {
           const laps = k * 7, lap = Math.min(7, Math.floor(laps) + 1), f = laps % 1, go = Math.floor(laps) % 2 === 0;
@@ -824,7 +905,7 @@ export async function mount(view, ctx) {
     const poseStep = (t, d, stg, at, pose, cam, say, dur = 7, seq = null) => ({
       t, d, say, dur, stage: stg, cam,
       run: () => {
-        mode = 'pose'; walk = null; const p = typeof at === 'function' ? at() : at;
+        mode = 'pose'; walk = null; me.setOutfit?.('ihram'); const p = typeof at === 'function' ? at() : at;
         place(p.pos, p.rot); ps.now(P.stand);
         const me_ = current; if (seq) seq.forEach(([time, ps_]) => setTimeout(() => { if (current === me_) ps.set(ps_, .9); }, time * 1000 / speed)); else ps.set(pose, .9);
         eng.follow = null;
@@ -867,7 +948,7 @@ export async function mount(view, ctx) {
       eng.clear(); cur = { name: n };
       stageBuild[n]();
       eng.scene.add(me.root); me.root.visible = !n.startsWith('map');
-      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else { phase += dt * 7 * speed; walkCycle(me, phase); } });
+      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else { phase += dt * 7 * speed; walkCycle(me, phase); me.update?.(dt); } });
       const big = n.startsWith('map');
       eng.fp.ground = big ? (x, z) => map.H(x, z) : () => 0; eng.fp.bounds = big ? 1400 : 380; eng.fp.center = big ? V3(700, 0, 60) : V3(0, 0, 0); eng.fp.speed = big ? 60 : 4; eng.fp.eye = big ? 3 : 1.65;
     };
@@ -1004,9 +1085,36 @@ export async function mount(view, ctx) {
   const origClear = eng.clear.bind(eng);
   eng.clear = () => { origClear(); eng.updaters.add(tickSteps); };
 
-  function load(name) {
+  // ----- تحميل المجسمات المنفصلة قبل بناء المشهد -----
+  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba'], hajj: ['person', 'kaaba'] };
+  let simple = false, loadTok = 0;
+  async function ensureModels(name) {
+    const need = simple ? [] : NEED[name].filter(k => !GL[k]);
+    if (!need.length) return true;
+    const ov = $('#simLoad'), bar = $('#simLoadBar'), txt = $('#simLoadTxt');
+    ov.hidden = false; $('#simLoadErr').hidden = true; $('#simLoadT').textContent = 'جارٍ تحميل المجسمات ثلاثية الأبعاد…';
+    try {
+      const got = await AS.loadAll(need.map(k => k + '.glb'), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
+      need.forEach(k => { GL[k] = got[k + '.glb']; });
+      ov.hidden = true;
+      return true;
+    } catch (e) {
+      console.warn(e);
+      $('#simLoadT').textContent = 'تعذّر تحميل المجسمات';
+      $('#simLoadMsg').textContent = 'تحقق من اتصالك ثم أعد المحاولة، أو تابع بمشهد مبسّط.';
+      $('#simLoadErr').hidden = false;
+      return new Promise(res => {
+        $('#simRetry').onclick = () => res(ensureModels(name));
+        $('#simSimple').onclick = () => { simple = true; ov.hidden = true; res(true); };
+      });
+    }
+  }
+  async function load(name) {
     store.set('simScene', name);
     $$('#simTabs button').forEach(b => b.classList.toggle('on', b.dataset.s === name));
+    const tok = ++loadTok;
+    await ensureModels(name);
+    if (tok !== loadTok || !eng.running) return;
     current = null; stepUpd = null;
     if (name === 'salah') loadSalah(); else if (name === 'umrah') loadUmrah(); else loadHajj();
     eng.updaters.add(tickSteps);
