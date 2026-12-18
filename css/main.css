@@ -873,3 +873,71 @@ a.hs:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
   .quick .ic { grid-row: auto; width: 40px; height: 40px; font-size: 19px; border-radius: 13px; }
   .quick small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
+
+/* ===== دورة التجويد للمبتدئين (دروس الكتاب والتدريبات) ===== */
+.tj-prog { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 12px 16px; }
+.tj-prog > div:first-child { display: grid; gap: 2px; min-width: 140px; } .tj-prog small { color: var(--muted); }
+.tj-bar { flex: 1; height: 10px; border-radius: 99px; background: var(--surface2); overflow: hidden; }
+.tj-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--primary), var(--accent)); border-radius: inherit; transition: width .5s; }
+.tj-grp { font-size: 12px; font-weight: 700; color: var(--muted); padding: 10px 4px 2px; }
+.tj-grp:first-child { padding-top: 0; }
+@media (max-width: 900px) { .tj-grp { flex: none; align-self: center; padding: 0 6px; writing-mode: horizontal-tb; white-space: nowrap; border-inline-start: 2px solid var(--line); } }
+.tj-nav button.done span { background: #1f8a4c; color: #fff; }
+.tj-nav button.on.done span { background: rgb(255 255 255 / .25); }
+.tj-kicker { font-size: 13px; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
+.tj-goal { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); border-radius: 14px; padding: 10px 14px; margin: 8px 0 14px; line-height: 1.8; }
+.tj-p { line-height: 1.95; }
+.tj-h { margin: 18px 0 8px; color: var(--primary); font-size: 17px; }
+.tj-ul { margin: 0; padding-inline-start: 20px; line-height: 2; } .tj-ul li { margin-bottom: 4px; }
+.tj-rule { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 12px 0; background: var(--surface); border-inline-start: 5px solid var(--accent); }
+.tj-rule h3 { margin: 0 0 8px; color: var(--primary); font-size: 18px; }
+.tj-rule p { margin: .35em 0; line-height: 1.95; }
+.tj-lt { font-family: var(--quran-font); font-size: 20px; color: var(--accent); letter-spacing: .5px; }
+.tj-exs { margin-top: 8px; } .tj-exs > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tj-qt { font-family: var(--quran-font); font-size: 1.18em; color: #b0303a; }
+.tj-exs .tj-qt { background: color-mix(in srgb, #b0303a 8%, var(--surface)); padding: 2px 10px; border-radius: 10px; }
+[data-theme="warm"] .tj-qt { color: #ff9e8f; }
+.tj-tip { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-radius: 14px; padding: 10px 14px; margin: 10px 0; line-height: 1.9; }
+.tj-tip > b { display: block; color: var(--primary); margin-bottom: 2px; }
+.tj-v { display: block; font-family: var(--quran-font); margin-top: 6px; }
+.tj-verse { background: var(--surface2); border-radius: 14px; padding: 10px 14px; margin: 10px 0; font-family: var(--quran-font); }
+.tj-verse small { display: block; font-family: var(--ui-font); color: var(--primary); font-weight: 700; margin-bottom: 4px; }
+.tj-verse > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; font-size: 18px; line-height: 2; }
+@media (max-width: 560px) { .tj-verse > div { grid-template-columns: 1fr; gap: 0; margin-bottom: 6px; } .tj-verse > div span:last-child { padding-inline-start: 22px; } }
+.tj-eq { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.tj-eq span { font-family: var(--quran-font); font-size: 34px; min-width: 64px; padding: 6px 14px; text-align: center; border: 3px solid #4aa3c7; border-radius: 16px; color: #8e2a8b; background: var(--surface); }
+.tj-eq span:last-child { font-size: 20px; font-family: var(--ui-font); font-weight: 700; }
+.tj-eq i { font-style: normal; font-size: 22px; font-weight: 700; }
+.tj-exs-title { border-top: 2px dashed var(--line); padding-top: 16px; margin-top: 22px; }
+.tj-ex { border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin: 12px 0; background: var(--surface); }
+.tj-exh { display: flex; gap: 8px; align-items: center; margin: 0 0 10px; font-size: 16px; }
+.tj-exh span { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--primary); color: #fff; font-size: 13px; }
+.tj-fill { line-height: 2.5; margin: .4em 0; }
+.tj-in { font: inherit; font-size: .95em; min-width: 4.5em; padding: 2px 6px; border: none; border-bottom: 2px dotted var(--muted); background: var(--surface2); border-radius: 8px 8px 0 0; color: var(--ink); max-width: 100%; text-align: center; }
+.tj-in:focus { outline: none; border-bottom-color: var(--primary); }
+.tj-in.ok, .tj-ex select.ok { background: color-mix(in srgb, #1f8a4c 18%, var(--surface)); border-color: #1f8a4c; }
+.tj-in.bad, .tj-ex select.bad { background: color-mix(in srgb, #c0392b 16%, var(--surface)); border-color: #c0392b; }
+.tj-in.shown, .tj-ex select.shown { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.tj-score { font-weight: 700; padding: 2px 10px; border-radius: 99px; } .tj-score:empty { display: none; }
+.tj-score.good { background: #1f8a4c; color: #fff; } .tj-score.mid { background: color-mix(in srgb, var(--accent) 25%, var(--surface)); }
+.tj-ch { margin: 8px 0 12px; } .tj-ch p { margin: 0 0 6px; }
+.tj-ch > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.tj-ch button { font: inherit; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface2); color: var(--ink); cursor: pointer; }
+.tj-ch button.ok { background: #1f8a4c; color: #fff; border-color: #1f8a4c; } .tj-ch button.bad { background: #c0392b; color: #fff; border-color: #c0392b; }
+.tj-ch button.ok .tj-qt, .tj-ch button.bad .tj-qt, .tj-opts button.ok .tj-qt, .tj-opts button.bad .tj-qt { color: #fff; }
+.tj-match { display: grid; gap: 8px; margin-bottom: 10px; }
+.tj-match label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; align-items: center; background: var(--surface2); padding: 8px 10px; border-radius: 12px; }
+.tj-ex select { font: inherit; width: 100%; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.tj-tbl { display: grid; gap: 6px; margin-bottom: 10px; }
+.tj-tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.3fr); gap: 8px; align-items: center; padding: 6px 8px; border-radius: 12px; background: var(--surface2); }
+.tj-tr.th { background: var(--primary); color: #fff; font-weight: 700; text-align: center; }
+.tj-tr .tj-qt { text-align: center; }
+.tj-why { font-size: 13px; color: var(--muted); visibility: hidden; }
+.tj-ex.revealed .tj-why { visibility: visible; }
+@media (max-width: 560px) { .tj-tr { grid-template-columns: 1fr 1fr; } .tj-tr .tj-why { grid-column: 1 / -1; } .tj-tr.th span:last-child { display: none; } .tj-ex:not(.revealed) .tj-why { display: none; } }
+.tj-open { margin: 8px 0 14px; } .tj-open p { margin: 0 0 6px; }
+.tj-open textarea { width: 100%; font: inherit; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface2); color: var(--ink); resize: vertical; }
+.tj-open details { margin-top: 6px; } .tj-open summary { cursor: pointer; color: var(--primary); font-weight: 700; }
+.tj-open details p { background: color-mix(in srgb, #1f8a4c 10%, var(--surface)); padding: 8px 12px; border-radius: 12px; margin-top: 6px; line-height: 1.9; }
+.tj-done-row { display: flex; justify-content: center; margin: 20px 0 6px; }
+.tj-src { text-align: center; }

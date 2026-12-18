@@ -3,7 +3,8 @@
 //  لمقطع جانبي للفم والحلق واللسان والشفتين والخيشوم يُظهر مخرج كل حرف:
 //  يتحرك اللسان والشفتان إلى موضع النطق، ويجري تيار الهواء من الحنجرة إلى المخرج.
 // =====================================================================
-import { $, $$, esc, arNum, store } from '../core/util.js';
+import { $, $$, esc, arNum, store, normAr } from '../core/util.js';
+import { STAGES, REVIEW, SOURCE } from '../data/tajweedCourse.js';
 
 // ---------- هيئات اللسان (٩ نقاط من الطرف إلى الجذر) ----------
 const REST = [[104, 240], [118, 232], [140, 226], [168, 224], [196, 226], [222, 232], [244, 244], [258, 266], [264, 300]];
@@ -41,32 +42,8 @@ const SIFAT = {
 const MAKH_OF = { ء: 'aqsa', هـ: 'aqsa', ع: 'wasat', ح: 'wasat', غ: 'adna', خ: 'adna', ق: 'qaf', ك: 'kaf', ج: 'wast', ش: 'wast', ي: 'wast', ض: 'dad', ل: 'lam', ن: 'nun', ر: 'ra', ط: 'nit', د: 'nit', ت: 'nit', ص: 'asl', ز: 'asl', س: 'asl', ظ: 'lith', ذ: 'lith', ث: 'lith', ف: 'fa', ب: 'shafa', م: 'shafa', و: 'shafa' };
 
 const LESSONS = [
-  { id: 'intro', t: 'مدخل إلى التجويد', h: `<p><b>التجويد لغةً:</b> التحسين. <b>واصطلاحاً:</b> إخراج كل حرف من مخرجه مع إعطائه حقه من الصفات اللازمة ومستحقه من الأحكام العارضة.</p>
-    <p><b>حكمه:</b> تعلّمه نظرياً فرض كفاية، والعمل به عند التلاوة واجب على كل قارئ بقدر ما يحفظ به لفظ القرآن من اللحن.</p>
-    <p><b>اللحن نوعان:</b> <b>جليّ</b> يُخلّ بالمبنى أو المعنى كإبدال حرف بحرف أو حركة بحركة (محرّم)، و<b>خفيّ</b> يُخلّ بكمال الأداء كترك الغنة أو المد (يُنبَّه عليه ويُتعلَّم).</p>
-    <p><b>الطريقة:</b> التلقي من شيخ متقن مع الفهم النظري؛ هذه الدورة تعينك على الفهم، والمشافهة هي الأصل.</p>` },
   { id: 'makharij', t: 'مخارج الحروف (رسم تفاعلي)', interactive: true },
   { id: 'sifat', t: 'صفات الحروف', sifat: true },
-  { id: 'nun', t: 'أحكام النون الساكنة والتنوين', h: `<div class="tj-rules">
-    <div><b>الإظهار الحلقي</b><p>عند حروف الحلق: ء هـ ع ح غ خ. تُنطق النون واضحة بلا غنة زائدة.</p><p class="ex">﴿مَنْ آمَنَ﴾ ﴿مِنْ هَادٍ﴾ ﴿أَنْعَمْتَ﴾ ﴿عَلِيمٌ حَكِيمٌ﴾ ﴿مِنْ غِلٍّ﴾ ﴿مِنْ خَوْفٍ﴾</p></div>
-    <div><b>الإدغام بغنة</b><p>في حروف «ينمو» من كلمتين، بغنة بمقدار حركتين.</p><p class="ex">﴿مَنْ يَقُولُ﴾ ﴿مِنْ نِعْمَةٍ﴾ ﴿مِنْ مَاءٍ﴾ ﴿مِنْ وَالٍ﴾</p></div>
-    <div><b>الإدغام بغير غنة</b><p>في اللام والراء.</p><p class="ex">﴿مِنْ لَدُنْهُ﴾ ﴿مِنْ رَبِّهِمْ﴾ ﴿غَفُورٌ رَحِيمٌ﴾</p></div>
-    <div><b>الإقلاب</b><p>عند الباء: تُقلب النون ميماً مخفاة بغنة.</p><p class="ex">﴿مِنْ بَعْدِ﴾ ﴿أَنْبِئْهُمْ﴾ ﴿سَمِيعٌ بَصِيرٌ﴾</p></div>
-    <div><b>الإخفاء</b><p>عند الحروف الخمسة عشر الباقية: حالة بين الإظهار والإدغام مع الغنة.</p><p class="ex">﴿يَنْصُرْكُمُ﴾ ﴿مِنْ ذَكَرٍ﴾ ﴿كُنْتُمْ﴾ ﴿أَنْفُسَكُمْ﴾</p></div>
-    <div><b>استثناء</b><p>إذا اجتمعت النون وحرف «ينمو» في كلمة واحدة فلا إدغام (إظهار مطلق).</p><p class="ex">﴿الدُّنْيَا﴾ ﴿صِنْوَانٌ﴾ ﴿قِنْوَانٌ﴾ ﴿بُنْيَانٌ﴾</p></div></div>` },
-  { id: 'mim', t: 'أحكام الميم الساكنة', h: `<div class="tj-rules">
-    <div><b>الإخفاء الشفوي</b><p>عند الباء مع الغنة.</p><p class="ex">﴿تَرْمِيهِمْ بِحِجَارَةٍ﴾</p></div>
-    <div><b>إدغام المثلين الصغير</b><p>عند الميم، مع الغنة.</p><p class="ex">﴿لَهُمْ مَا يَشَاءُونَ﴾</p></div>
-    <div><b>الإظهار الشفوي</b><p>عند بقية الحروف، ويشتد عند الواو والفاء.</p><p class="ex">﴿عَلَيْهِمْ وَلَا﴾ ﴿هُمْ فِيهَا﴾</p></div></div>
-    <p><b>الغنة في المشدد:</b> النون والميم المشددتان تُغنّان بمقدار حركتين: ﴿إِنَّ﴾ ﴿ثُمَّ﴾ ﴿النَّاسِ﴾.</p>` },
-  { id: 'madd', t: 'المدود', h: `<div class="tj-rules">
-    <div><b>الطبيعي</b><p>بلا سبب: حركتان.</p><p class="ex">﴿قَالَ﴾ ﴿يَقُولُ﴾ ﴿قِيلَ﴾</p></div>
-    <div><b>المتصل (واجب)</b><p>همز بعد حرف المد في كلمة: ٤ أو ٥ حركات لحفص.</p><p class="ex">﴿جَاءَ﴾ ﴿السُّوءِ﴾</p></div>
-    <div><b>المنفصل (جائز)</b><p>حرف المد آخر كلمة والهمز أول التالية: ٤ أو ٥ (أو حركتان من طريق الطيبة).</p><p class="ex">﴿بِمَا أُنْزِلَ﴾</p></div>
-    <div><b>العارض للسكون</b><p>سكون للوقف بعد حرف مد: ٢ أو ٤ أو ٦.</p><p class="ex">﴿نَسْتَعِينُ﴾ (وقفاً)</p></div>
-    <div><b>البدل</b><p>همز قبل حرف المد: حركتان لحفص.</p><p class="ex">﴿آمَنُوا﴾ ﴿إِيمَانًا﴾</p></div>
-    <div><b>اللازم</b><p>سكون أصلي بعد حرف المد: ٦ حركات. كلمي وحرفي، مثقل ومخفف.</p><p class="ex">﴿الضَّالِّينَ﴾ ﴿آلْآنَ﴾ ﴿الم﴾</p></div>
-    <div><b>اللين</b><p>واو أو ياء ساكنة بعد فتح، يُمد عند الوقف: ٢ أو ٤ أو ٦.</p><p class="ex">﴿خَوْفٍ﴾ ﴿الْبَيْتِ﴾ (وقفاً)</p></div></div>` },
   { id: 'lam', t: 'اللامات', h: `<p><b>لام «أل»:</b> قمرية تُظهر قبل حروف «ابغِ حجّك وخف عقيمه» مثل ﴿الْقَمَرِ﴾، وشمسية تُدغم في الأربعة عشر الباقية مثل ﴿الشَّمْسِ﴾.</p>
     <p><b>لام لفظ الجلالة:</b> تُفخّم بعد فتح أو ضم ﴿قَالَ اللَّهُ﴾، وتُرقق بعد كسر ﴿بِسْمِ اللَّهِ﴾.</p>
     <p><b>لام الفعل:</b> تُظهر إلا عند اللام والراء: ﴿قُلْ نَعَمْ﴾ (إظهار)، ﴿قُلْ رَبِّ﴾ (إدغام).</p>` },
@@ -82,17 +59,6 @@ const LESSONS = [
     <div><b>الحسن</b><p>ما تعلق بما بعده لفظاً: يوقف عليه ولا يبتدأ بما بعده إلا في رؤوس الآي.</p></div>
     <div><b>القبيح</b><p>ما لم يتم معناه أو أوهم معنى فاسداً: لا يوقف عليه إلا اضطراراً.</p></div></div>
     <p><b>علامات المصحف:</b> «م» لازم، «لا» ممنوع، «ج» جائز، «صلى» الوصل أولى، «قلى» الوقف أولى، «∴ ∴» تعانق (يوقف على أحدهما).</p>` },
-  { id: 'quiz', t: 'اختبر نفسك', quiz: true },
-];
-const QUIZ = [
-  ['ما حكم النون في ﴿مِنْ رَبِّهِمْ﴾؟', ['إدغام بغير غنة', 'إدغام بغنة', 'إخفاء', 'إظهار'], 0],
-  ['ما حكم النون في ﴿أَنْبِئْهُمْ﴾؟', ['إقلاب', 'إخفاء', 'إظهار', 'إدغام'], 0],
-  ['من أين تخرج الهمزة والهاء؟', ['أقصى الحلق', 'وسط الحلق', 'أدنى الحلق', 'الجوف'], 0],
-  ['ما حكم الميم في ﴿تَرْمِيهِمْ بِحِجَارَةٍ﴾؟', ['إخفاء شفوي', 'إظهار شفوي', 'إدغام', 'إقلاب'], 0],
-  ['كم حركة يُمدّ المد اللازم؟', ['ست حركات', 'حركتان', 'أربع', 'خمس'], 0],
-  ['أيّ هذه من حروف القلقلة؟', ['ق ط ب ج د', 'ص ز س', 'ل ن ع م ر', 'خ ص ض غ'], 0],
-  ['ما سبب الإظهار في ﴿الدُّنْيَا﴾ مع أن الياء من حروف «ينمو»؟', ['النون والياء في كلمة واحدة', 'الياء حرف حلقي', 'لأنها آخر الآية', 'لا سبب'], 0],
-  ['مخرج الفاء:', ['بطن الشفة السفلى مع أطراف الثنايا العليا', 'الشفتان معاً', 'طرف اللسان', 'الخيشوم'], 0],
 ];
 
 // ---------- مخطط الفم والحلق ----------
@@ -136,16 +102,89 @@ function diagram() {
   </svg>`;
 }
 
+// ---------- دورة الكتاب: عرض الدروس ومحرك التدريبات ----------
+const COURSE = STAGES.flatMap(sg => sg.lessons.map(l => ({ ...l, stage: sg.id, course: true })));
+const ALL = [...COURSE, ...LESSONS];
+const GROUPS = [
+  ...STAGES.map(sg => ({ t: sg.t, ids: sg.lessons.map(l => l.id) })),
+  { t: 'المخارج والصفات', ids: ['makharij', 'sifat'] },
+  { t: 'دروس إضافية', ids: LESSONS.filter(l => !['makharij', 'sifat'].includes(l.id)).map(l => l.id) },
+];
+const q = (s) => `<span class="tj-qt">﴿${esc(s)}﴾</span>`;
+const norm = (s) => normAr(s).replace(/^ال/, '').replace(/ (ال)/g, ' ').replace(/\s+/g, ' ').trim();
+function okAnswer(input, answers) {
+  const a = norm(input); if (!a) return false;
+  return answers.some(x => { const b = norm(x); return a === b || (a.length >= 3 && (b.includes(a) && a.length >= b.length * .6)) || (a.includes(b) && b.length >= 2); });
+}
+function blockHtml(b) {
+  if (b.k === 'p') return `<p class="tj-p">${b.h}</p>`;
+  if (b.k === 'list') return `${b.t ? `<h3 class="tj-h">${esc(b.t)}</h3>` : ''}<ul class="tj-ul">${b.items.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  if (b.k === 'tip') return `<div class="tj-tip">${b.t ? `<b>${esc(b.t)}</b>` : ''}<div>${b.h}</div></div>`;
+  if (b.k === 'eq') return `<div class="tj-eq">${b.parts.map(x => ['أو', '='].includes(x) ? `<i>${esc(x)}</i>` : `<span>${esc(x)}</span>`).join('')}</div>`;
+  if (b.k === 'verse') return `<div class="tj-verse"><small>${esc(b.src)}:</small>${b.lines.map(l => { const [a, c] = l.split(' ... '); return `<div><span>${esc(a)}</span><span>${esc(c || '')}</span></div>`; }).join('')}</div>`;
+  if (b.k === 'rule') return `<div class="tj-rule"><h3>${esc(b.t)}</h3>
+    <p><b>التعريف:</b> ${b.def}</p>
+    ${b.letters ? `<p><b>حروفه:</b> <span class="tj-lt">${esc(b.letters)}</span></p>` : ''}
+    ${b.how ? `<p><b>التوضيح:</b> ${b.how}</p>` : ''}${b.amount ? `<p><b>المقدار والحكم:</b> ${b.amount}</p>` : ''}
+    ${b.ex ? `<div class="tj-exs"><b>الأمثلة:</b><div>${b.ex.map(q).join('')}</div></div>` : ''}
+    ${b.note ? `<div class="tj-tip">${b.note}</div>` : ''}
+    ${b.verse ? blockHtml({ k: 'verse', src: 'الدليل من تحفة الأطفال للشيخ سليمان الجمزوري', lines: b.verse }) : ''}</div>`;
+  return '';
+}
+const qText = (s) => esc(s).replace(/﴿([^﴾]+)﴾/g, (_, x) => `<span class="tj-qt">﴿${x}﴾</span>`);
+function exHtml(e, n) {
+  const head = `<h4 class="tj-exh"><span>${arNum(n)}</span>${esc(e.t)}</h4>`;
+  if (e.k === 'fill') return `<div class="tj-ex" data-k="fill">${head}${e.items.map((it, i) => `<p class="tj-fill">${esc(it).replace(/\[\[([^\]]+)\]\]/g, (_, a) => `<input class="tj-in" data-a="${a}" size="${Math.max(4, Math.ceil(a.split('|')[0].length * .7))}" autocomplete="off">`)}</p>`).join('')}<div class="row"><button class="btn primary sm" data-act="check">تحقق</button><button class="btn sm ghost" data-act="show">اعرض الإجابات</button><span class="tj-score"></span></div></div>`;
+  if (e.k === 'choose') return `<div class="tj-ex" data-k="choose">${head}${e.items.map(([qq, opts, a], i) => `<div class="tj-ch" data-a="${a}"><p>${qText(qq)}</p><div>${opts.map((o, k) => `<button data-o="${k}">${qText(o)}</button>`).join('')}</div></div>`).join('')}<span class="tj-score"></span></div>`;
+  if (e.k === 'match') return `<div class="tj-ex" data-k="match">${head}<div class="tj-match">${e.left.map((l, i) => `<label><span>${qText(l)}</span><select data-a="${e.key[i]}"><option value="">— اختر —</option>${e.right.map((r, k) => `<option value="${k}">${esc(r)}</option>`).join('')}</select></label>`).join('')}</div><div class="row"><button class="btn primary sm" data-act="check">تحقق</button><button class="btn sm ghost" data-act="show">اعرض الإجابات</button><span class="tj-score"></span></div></div>`;
+  if (e.k === 'table') return `<div class="tj-ex" data-k="table">${head}<div class="tj-tbl"><div class="tj-tr th">${e.cols.map(c => `<span>${esc(c)}</span>`).join('')}</div>${e.rows.map(([w, a, why]) => `<div class="tj-tr"><span class="tj-qt">${esc(w)}</span><span><select data-a="${a}"><option value="">— اختر —</option>${e.opts.map((o, k) => `<option value="${k}">${esc(o)}</option>`).join('')}</select></span><span class="tj-why">${esc(why)}</span></div>`).join('')}</div><div class="row"><button class="btn primary sm" data-act="check">تحقق</button><button class="btn sm ghost" data-act="show">اعرض الإجابات</button><span class="tj-score"></span></div></div>`;
+  if (e.k === 'open') return `<div class="tj-ex" data-k="open">${head}${e.items.map(([qq, a]) => `<div class="tj-open"><p>${qText(qq)}</p><textarea rows="2" placeholder="اكتب إجابتك هنا"></textarea><details><summary>الإجابة النموذجية</summary><p>${qText(a)}</p></details></div>`).join('')}</div>`;
+  if (e.k === 'task') return `<div class="tj-ex" data-k="task">${head}<p>${esc(e.h)}</p><div class="row">${e.links.map(([t, h]) => `<a class="btn sm" href="${h}">${esc(t)}</a>`).join('')}</div></div>`;
+  return '';
+}
+function wireExercises(root, onAllCorrect) {
+  root.querySelectorAll('.tj-ex').forEach(ex => {
+    const kind = ex.dataset.k, score = ex.querySelector('.tj-score');
+    const report = (ok, total) => { score.textContent = `${arNum(ok)} / ${arNum(total)}`; score.className = 'tj-score ' + (ok === total ? 'good' : 'mid'); if (ok === total) onAllCorrect(); };
+    if (kind === 'choose') {
+      ex.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-o]'); if (!b) return; const box = b.closest('.tj-ch'); if (box.dataset.done) return;
+        box.dataset.done = 1; const ok = b.dataset.o === box.dataset.a; box.dataset.ok = ok ? 1 : 0;
+        b.classList.add(ok ? 'ok' : 'bad'); if (!ok) box.querySelector(`[data-o="${box.dataset.a}"]`).classList.add('ok');
+        const all = [...ex.querySelectorAll('.tj-ch')]; if (all.every(x => x.dataset.done)) report(all.filter(x => x.dataset.ok === '1').length, all.length);
+      });
+      return;
+    }
+    ex.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
+      const fields = [...ex.querySelectorAll(kind === 'fill' ? 'input' : 'select')];
+      if (act === 'show') { fields.forEach(f => { f.value = kind === 'fill' ? f.dataset.a.split('|')[0] : f.dataset.a; f.classList.remove('bad'); f.classList.add('shown'); }); ex.classList.add('revealed'); return; }
+      let ok = 0;
+      fields.forEach(f => { const good = kind === 'fill' ? okAnswer(f.value, f.dataset.a.split('|')) : f.value === f.dataset.a; f.classList.toggle('ok', good); f.classList.toggle('bad', !good); if (good) ok++; });
+      if (kind === 'table') ex.classList.add('revealed');
+      report(ok, fields.length);
+    });
+  });
+}
+
 export async function mount(view, ctx) {
-  const st = Object.assign({ lesson: 'makharij', mk: 'aqsa' }, store.get('tajweed', {}));
-  if (ctx.arg && LESSONS.some(l => l.id === ctx.arg)) st.lesson = ctx.arg;
+  const st = Object.assign({ lesson: 'c1', mk: 'aqsa', done: {} }, store.get('tajweed', {}));
+  if (!ALL.some(l => l.id === st.lesson)) st.lesson = 'c1';
+  if (ctx.arg && ALL.some(l => l.id === ctx.arg)) st.lesson = ctx.arg;
   const save = () => store.set('tajweed', st);
+  const navHtml = () => GROUPS.map(g => `<div class="tj-grp">${esc(g.t)}</div>${g.ids.map(id => { const l = ALL.find(x => x.id === id); return `<button data-l="${l.id}" class="${st.done[l.id] ? 'done' : ''}"><span>${l.course ? arNum(l.n) : '•'}</span>${esc(l.t)}</button>`; }).join('')}`).join('');
+  const doneCount = () => COURSE.filter(l => st.done[l.id]).length;
   view.innerHTML = `
-  <div class="page-head"><h1>دورة التجويد</h1><p>دروس منظمة في المخارج والصفات وأحكام التلاوة، مع رسم متحرك للفم والحلق يبيّن موضع خروج كل حرف.</p></div>
+  <div class="page-head"><h1>دورة التجويد</h1><p>دورة للمبتدئين في خمس مراحل واثني عشر درساً، لكل درس شرح وأمثلة وأبيات من تحفة الأطفال وتدريبات تتحقق منها بنفسك، مع رسم متحرك لمخارج الحروف.</p></div>
+  <div class="tj-prog card"><div><b>تقدّمك في الدورة</b><small id="tjProgTxt"></small></div><div class="tj-bar"><i id="tjProgBar"></i></div></div>
   <div class="tj">
-    <nav class="tj-nav" id="tjNav">${LESSONS.map((l, i) => `<button data-l="${l.id}"><span>${arNum(i + 1)}</span>${esc(l.t)}</button>`).join('')}</nav>
+    <nav class="tj-nav" id="tjNav"></nav>
     <section class="tj-main card" id="tjMain"></section>
   </div>`;
+  const refreshNav = () => {
+    $('#tjNav').innerHTML = navHtml();
+    const d = doneCount(); $('#tjProgTxt').textContent = `${arNum(d)} من ${arNum(COURSE.length)} دروس`; $('#tjProgBar').style.width = `${Math.round(d / COURSE.length * 100)}%`;
+  };
   let anim = null, cur = REST.map(p => [...p]);
   function animateTo(target, lips) {
     cancelAnimationFrame(anim);
@@ -171,17 +210,44 @@ export async function mount(view, ctx) {
     spot.classList.remove('pulse'); void spot.getBoundingClientRect(); spot.classList.add('pulse');
     $('#tjCavity').classList.toggle('on', m[0] === 'jawf');
     $('#tjNasal').classList.toggle('on', !!nasal || m[0] === 'khay');
-    // مسار الهواء من الحنجرة إلى المخرج (أو إلى الأنف للغنة)
     const air = $('#tjAir');
     const dAir = m[0] === 'khay' ? 'M280,380 C278,320 274,240 262,206 C250,180 200,166 70,182' : m[0] === 'aqsa' ? `M282,384 L${x},${y}` : `M280,380 C278,320 276,${Math.max(y + 20, 240)} ${Math.min(270, x + 60)},${Math.max(y + 8, 214)} S${x + 20},${y} ${x},${y}`;
     air.setAttribute('d', dAir); air.classList.remove('flow'); void air.getBoundingClientRect(); air.classList.add('flow');
     animateTo(shape, lips);
     $('#tjInfo').innerHTML = `<h3>${esc(name)}</h3><div class="tj-letters">${letters.split(' ').map(l => `<span>${esc(l)}</span>`).join('')}</div><p>${esc(desc)}</p>`;
   }
+  function renderCourse(L, main) {
+    const stage = STAGES.find(s => s.id === L.stage);
+    main.innerHTML = `<div class="tj-kicker">${esc(stage.t)} — الدرس ${arNum(L.n)}</div><h2>${esc(L.t)}</h2>
+      <div class="tj-goal"><b>هدف الدرس:</b> ${esc(L.goal)}</div>
+      ${L.blocks.map(blockHtml).join('')}
+      ${L.ex?.length ? `<h3 class="tj-h tj-exs-title">تدريبات وأنشطة</h3>${L.ex.map((e, i) => exHtml(e, i + 1)).join('')}` : ''}
+      ${L.review ? `<h3 class="tj-h tj-exs-title">الاختبار الشامل</h3><div id="tjReview"></div>` : ''}
+      <div class="tj-done-row"><button class="btn ${st.done[L.id] ? '' : 'primary'}" id="tjDone">${st.done[L.id] ? 'أتممت هذا الدرس — إلغاء' : 'أتممت هذا الدرس'}</button></div>
+      <p class="small muted tj-src">مرتّب على خطة كتاب: ${esc(SOURCE)}. والأصل في التجويد التلقي والمشافهة من شيخ متقن.</p>`;
+    const markDone = () => { if (!st.done[L.id]) { st.done[L.id] = true; save(); refreshNav(); const b = $('#tjDone'); if (b) { b.textContent = 'أتممت هذا الدرس — إلغاء'; b.classList.remove('primary'); } } };
+    wireExercises(main, () => { const all = [...main.querySelectorAll('.tj-score')]; if (all.length && all.every(s => s.classList.contains('good'))) markDone(); });
+    $('#tjDone').onclick = () => { st.done[L.id] = !st.done[L.id]; save(); refreshNav(); renderCourse(L, main); addPager(L, main); };
+    if (L.review) {
+      let score = 0, i = 0; const box = $('#tjReview'); const QZ = [...REVIEW].sort(() => Math.random() - .5);
+      const step = () => {
+        if (i >= QZ.length) { box.innerHTML = `<div class="tj-result"><b>${arNum(score)} / ${arNum(QZ.length)}</b><p>${score >= QZ.length * .9 ? 'ممتاز — بارك الله فيك، أتممت الدورة.' : score >= QZ.length * .7 ? 'جيد جداً، راجع الأحكام التي أخطأت فيها.' : 'راجع الدروس ثم أعد المحاولة.'}</p><button class="btn primary" id="tjAgain">إعادة الاختبار</button></div>`; if (score >= QZ.length * .7) markDone(); $('#tjAgain').onclick = () => { score = 0; i = 0; QZ.sort(() => Math.random() - .5); step(); }; return; }
+        const [qq, opts, ans] = QZ[i]; const order = opts.map((o, k) => [o, k]).sort(() => Math.random() - .5);
+        box.innerHTML = `<p class="muted">السؤال ${arNum(i + 1)} من ${arNum(QZ.length)}</p><p class="tj-q">${qText(qq)}</p><div class="tj-opts">${order.map(([o, k]) => `<button data-k="${k}">${qText(o)}</button>`).join('')}</div>`;
+        box.onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b || box.dataset.lock) return; box.dataset.lock = 1; const ok = +b.dataset.k === ans; if (ok) score++; b.classList.add(ok ? 'ok' : 'bad'); if (!ok) box.querySelector(`[data-k="${ans}"]`).classList.add('ok'); setTimeout(() => { delete box.dataset.lock; i++; step(); }, 1000); };
+      };
+      step();
+    }
+  }
+  function addPager(L, main) {
+    const idx = ALL.indexOf(L);
+    main.insertAdjacentHTML('beforeend', `<div class="row tj-pager">${idx > 0 ? `<button class="btn" data-l="${ALL[idx - 1].id}">→ ${esc(ALL[idx - 1].t)}</button>` : ''}<span class="spacer"></span>${idx < ALL.length - 1 ? `<button class="btn primary" data-l="${ALL[idx + 1].id}">${esc(ALL[idx + 1].t)} ←</button>` : ''}</div>`);
+  }
   function render() {
     $$('#tjNav [data-l]').forEach(b => b.classList.toggle('on', b.dataset.l === st.lesson));
-    const L = LESSONS.find(l => l.id === st.lesson) || LESSONS[0];
-    const main = $('#tjMain');
+    const L = ALL.find(l => l.id === st.lesson) || ALL[0];
+    const main = $('#tjMain'); main.onclick = null;
+    if (L.course) { renderCourse(L, main); addPager(L, main); return; }
     if (L.interactive) {
       main.innerHTML = `<h2>${esc(L.t)}</h2><p class="muted">المخارج سبعة عشر في خمسة مواضع عامة: الجوف، والحلق، واللسان، والشفتان، والخيشوم. اختر مخرجاً أو حرفاً لترى موضعه وحركة اللسان والشفتين.</p>
         <div class="tj-stage">${diagram()}<div class="tj-side"><div class="tj-info" id="tjInfo"></div>
@@ -204,21 +270,10 @@ export async function mount(view, ctx) {
         const b = e.target.closest('[data-sf]'); if (!b) return; const c = b.dataset.sf; $$('[data-sf]').forEach(x => x.classList.toggle('on', x === b)); const mk = MAKHARIJ.find(m => m[0] === MAKH_OF[c]);
         $('#tjSf').innerHTML = `<div class="tj-big">${c}</div><div><p><b>المخرج:</b> ${esc(mk ? mk[1] : '—')}</p><div class="tj-tags">${SIFAT[c].split(' ').map(x => `<span>${esc(x)}</span>`).join('')}</div>
           <button class="btn sm" data-goto-mk="${MAKH_OF[c] || 'jawf'}">اعرض مخرجه في الرسم ←</button></div>`; };
-    } else if (L.quiz) {
-      let score = 0, i = 0;
-      const q = () => {
-        if (i >= QUIZ.length) { main.innerHTML = `<h2>${esc(L.t)}</h2><div class="tj-result"><b>${arNum(score)} / ${arNum(QUIZ.length)}</b><p>${score === QUIZ.length ? 'ممتاز — بارك الله فيك.' : 'راجع الدروس ثم أعد المحاولة.'}</p><button class="btn primary" id="tjAgain">إعادة</button></div>`; $('#tjAgain').onclick = () => { score = 0; i = 0; q(); }; return; }
-        const [qq, opts, ans] = QUIZ[i];
-        const order = opts.map((o, k) => [o, k]).sort(() => Math.random() - .5);
-        main.innerHTML = `<h2>${esc(L.t)}</h2><p class="muted">السؤال ${arNum(i + 1)} من ${arNum(QUIZ.length)}</p><p class="tj-q">${esc(qq)}</p><div class="tj-opts">${order.map(([o, k]) => `<button data-k="${k}">${esc(o)}</button>`).join('')}</div>`;
-        main.onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b || main.dataset.lock) return; main.dataset.lock = 1; const ok = +b.dataset.k === ans; if (ok) score++; b.classList.add(ok ? 'ok' : 'bad'); if (!ok) main.querySelector(`[data-k="${ans}"]`).classList.add('ok'); setTimeout(() => { delete main.dataset.lock; i++; q(); }, 900); };
-      };
-      q();
-    } else { main.innerHTML = `<h2>${esc(L.t)}</h2>${L.h}`; main.onclick = null; }
-    const idx = LESSONS.indexOf(L);
-    main.insertAdjacentHTML('beforeend', `<div class="row tj-pager">${idx > 0 ? `<button class="btn" data-l="${LESSONS[idx - 1].id}">→ ${esc(LESSONS[idx - 1].t)}</button>` : ''}<span class="spacer"></span>${idx < LESSONS.length - 1 ? `<button class="btn primary" data-l="${LESSONS[idx + 1].id}">${esc(LESSONS[idx + 1].t)} ←</button>` : ''}</div>`);
+    } else { main.innerHTML = `<h2>${esc(L.t)}</h2>${L.h}`; }
+    addPager(L, main);
   }
   view.addEventListener('click', (e) => { const b = e.target.closest('[data-l]'); if (b) { st.lesson = b.dataset.l; save(); render(); $('#tjMain').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
-  render();
+  refreshNav(); render();
   return () => cancelAnimationFrame(anim);
 }
