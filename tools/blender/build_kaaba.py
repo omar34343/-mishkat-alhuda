@@ -93,6 +93,16 @@ def textures():
     ti = arabic_text_img('الله جل جلاله', 92, 200, (255, 255, 255, 255), w_px=300)
     im.paste(ti, (106, 156), ti)
     T['panel'] = gold_text_maps(im, name='panel')
+    # القناديل المطرّزة تحت الحزام (شكل قنديل بإطار ذهبي)
+    im = Image.new('RGBA', (256, 512), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    lamp = [(128, 20), (150, 70), (200, 120), (220, 230), (190, 330), (150, 380), (150, 430), (106, 430), (106, 380), (66, 330), (36, 230), (56, 120), (106, 70)]
+    d.polygon(lamp, outline=(255, 255, 255, 255), width=9)
+    d.line((128, 0, 128, 22), fill=(255, 255, 255, 255), width=6)
+    d.ellipse((90, 440, 166, 500), outline=(255, 255, 255, 255), width=6)
+    ti = arabic_text_img('الله', 80, 130, (255, 255, 255, 255), w_px=150)
+    im.paste(ti, (53, 160), ti)
+    T['qandeel'] = gold_text_maps(im, name='qandeel', blur=1.2)
     # ستارة الباب
     im = Image.new('RGBA', (768, 1536), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -158,6 +168,7 @@ def build():
     m_hz = [mat(f'Hizam{k}', tex=c, mr_tex=mr, normal_tex=n) for k, (c, mr, n) in enumerate(T['hizam'][:3])]
     m_hz.append(m_hz[0])  # الوجه الرابع بالآية نفسها
     m_pan = mat('Panel', tex=T['panel'][0], mr_tex=T['panel'][1], normal_tex=T['panel'][2])
+    m_qan = mat('Qandeel', tex=T['qandeel'][0], mr_tex=T['qandeel'][1], normal_tex=T['qandeel'][2])
     m_sit = mat('Sitara', tex=T['sitara'][0], mr_tex=T['sitara'][1], normal_tex=T['sitara'][2])
     m_gold = mat('Gold', tex=T['gold'], rough=0.28, metal=1.0)
     m_silver = mat('Silver', (0.86, 0.87, 0.89, 1), 0.22, 1.0)
@@ -208,6 +219,22 @@ def build():
             p.location = (x + dx, y + dy, HZ0 - 1.25)
             apply_tf(p)
             parts.append(p)
+        # قناديل بين اللوحات
+        for j in range(n - 1):
+            off = (j + 1 - n / 2) * (length / n)
+            if i == 0 and off > 1.0:
+                continue
+            q = prim('plane', f'Qan{i}{j}', m_qan, scale=(0.42, 0.84, 1))
+            q.rotation_euler = (-math.pi / 2, 0, 0)
+            apply_tf(q)
+            uv_rect(q, -0.42, 0.42, -0.84, 0.84)
+            for l in q.data.uv_layers.active.data:
+                l.uv.x = 1 - l.uv.x
+            q.rotation_euler = (0, 0, rz)
+            dx, dy = math.cos(rz) * off, math.sin(rz) * off
+            q.location = (x + dx, y + dy, HZ0 - 1.4)
+            apply_tf(q)
+            parts.append(q)
     # ستارة الباب والباب (الوجه +Y، يمين الناظر من المطاف قرب الحجر الأسود)
     DX = W / 2 - 2.4
     sit = prim('cube', 'Sitara', m_sit, loc=(DX, D / 2 + 0.06, 5.15), scale=(1.65, 0.03, 3.3))

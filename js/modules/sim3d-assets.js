@@ -107,7 +107,8 @@ export class Person {
    */
   constructor(gltf, { outfit = 'thobe', skin = null, robe = null, beard = true } = {}) {
     const root = skClone(gltf.scene);
-    ['CrowdIhram', 'CrowdThobe'].forEach(n => { const o = root.getObjectByName(n); o?.parent?.remove(o); });
+    ['CrowdIhram', 'CrowdThobe', 'ZamzamCup'].forEach(n => { const o = root.getObjectByName(n); o?.parent?.remove(o); });
+    this.gltf = gltf;
     this.root = new THREE.Group();
     this.root.add(root);
     this.model = root;
@@ -146,6 +147,28 @@ export class Person {
     this.cur = null;
     this.walk = null;
     this.root.add(blobShadow());
+    // حالة الحركة الثانوية (فيزياء مبسطة): ميلان الجسم، التنفس، وتأرجح القماش بنابض مُخمَّد
+    this.phys = { last: null, yaw: null, v: 0, vs: 0, yawRate: 0, lean: 0, pitch: 0, skirt: 0, skirtV: 0, t: Math.random() * 10, phase: 0, walking: 0 };
+    this.skirtRest = { F: this.bones.skirtF?.quaternion.clone(), B: this.bones.skirtB?.quaternion.clone() };
+  }
+
+  /** يثبّت عنصراً في مفصل بإحداثيات إطار المحاكاة الأصلي (مثل اليد عند ‎-0.30 من المرفق). */
+  attach(obj, joint, pos = [0, 0, 0], euler = [0, 0, 0]) {
+    const b = this.bones[joint]; if (!b) return null;
+    const w = new THREE.Object3D(), inv = this.A[joint].clone().invert();
+    w.quaternion.copy(inv);
+    w.position.copy(new THREE.Vector3(...pos).applyQuaternion(inv));
+    obj.rotation.set(...euler);
+    w.add(obj); b.add(w);
+    return w;
+  }
+
+  /** كوب ماء زمزم من المجسم نفسه. */
+  makeCup() {
+    const src = this.gltf.scene.getObjectByName('ZamzamCup'); if (!src) return null;
+    const c = src.clone(true); c.position.set(0, 0, 0);
+    c.traverse(o => { if (o.isMesh) { o.geometry = o.geometry.clone(); o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox; o.geometry.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); o.castShadow = true; } });
+    return c;
   }
 
   setOutfit(outfit) {
@@ -226,7 +249,45 @@ export class Person {
     w.time = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
   }
 
-  update(dt) { this.mixer.update(dt); }
+  update(dt) {
+    this.mixer.update(dt);
+    this.secondary(dt);
+  }
+
+  /** حركة ثانوية بعد الأنيميشن: ميلان نحو المنعطف، ميل أمامي مع التسارع، تنفس خفيف، وتأرجح القماش. */
+  secondary(dt) {
+    if (!dt) return;
+    const ph = this.phys, p = this.root.position, yaw = this.root.rotation.y;
+    if (ph.last) {
+      const d = Math.hypot(p.x - ph.last.x, p.z - ph.last.z);
+      const v = Math.min(6, d / dt);
+      const acc = (v - ph.v) / dt;
+      ph.v += (v - ph.v) * Math.min(1, dt * 6);
+      let dy = yaw - ph.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      ph.yawRate += (dy / dt - ph.yawRate) * Math.min(1, dt * 4);
+      // ميلان جانبي نحو مركز الدوران (كما في الطواف) وميل أمامي خفيف عند التسارع
+      const leanT = THREE.MathUtils.clamp(-ph.yawRate * ph.v * 0.035, -0.09, 0.09);
+      const pitchT = THREE.MathUtils.clamp(ph.v * 0.018 + acc * 0.01, -0.04, 0.08);
+      ph.lean += (leanT - ph.lean) * Math.min(1, dt * 3);
+      ph.pitch += (pitchT - ph.pitch) * Math.min(1, dt * 3);
+      // نابض القماش: يتأخر للخلف مع السرعة ويتأرجح مع الخطوات
+      ph.phase += dt * (2 + ph.v * 3.2);
+      const target = -Math.min(0.32, ph.v * 0.11) + Math.sin(ph.phase * 2) * 0.035 * Math.min(1, ph.v);
+      const k = 60, c = 9;
+      ph.skirtV += ((target - ph.skirt) * k - ph.skirtV * c) * dt;
+      ph.skirt += ph.skirtV * dt;
+    }
+    ph.last = p.clone(); ph.yaw = yaw; ph.t += dt;
+    const breathe = Math.sin(ph.t * 1.6) * 0.006 * (1 - Math.min(1, ph.v));
+    this.model.rotation.set(ph.pitch + breathe, 0, ph.lean);
+    if (this.bones.skirtF) {
+      const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), ph.skirt);
+      // الدوران في إطار الأب (الوركان) حول المحور الجانبي
+      const toLocal = (rest, n) => { const a = this.A[n], ap = this.A.hips; return ap.clone().invert().multiply(qx).multiply(a); };
+      this.bones.skirtF.quaternion.copy(toLocal(this.skirtRest.F, 'skirtF'));
+      this.bones.skirtB.quaternion.copy(toLocal(this.skirtRest.B, 'skirtB'));
+    }
+  }
 }
 
 let _blob = null;
@@ -262,4 +323,70 @@ export function crowdFrom(gltf, n, { kind = 'CrowdIhram', mixed = false } = {}) 
     set(i, x, y, z, rot = 0, sc = 1) { q.setFromAxisAngle(up, rot); s.setScalar(sc); p.set(x, y, z); M4.compose(p, q, s); mesh.setMatrixAt(i, M4); },
     commit() { mesh.instanceMatrix.needsUpdate = true; },
   };
+}
+
+/**
+ * نسخ كثيرة من وحدة GLB متعددة الخامات (أروقة، خيام، أعمدة…) بـ InstancedMesh لكل جزء.
+ * يعيد { group, set(i, x, y, z, rotY, scale), commit() } — استدعاء رسم واحد لكل خامة.
+ */
+export function instancedParts(gltf, name, n, { shadows = true, receive = true } = {}) {
+  const src = gltf.scene.getObjectByName(name);
+  if (!src) throw new Error(`لا توجد وحدة باسم ${name}`);
+  src.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(src.matrixWorld).invert();
+  const group = new THREE.Group(), meshes = [];
+  src.traverse(o => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const im = new THREE.InstancedMesh(geo, o.material, n);
+    im.castShadow = shadows; im.receiveShadow = receive; im.frustumCulled = false;
+    group.add(im); meshes.push(im);
+  });
+  const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  return {
+    group, count: n,
+    set(i, x, y, z, rot = 0, sc = 1) { q.setFromAxisAngle(up, rot); typeof sc === 'number' ? s.setScalar(sc) : s.set(...sc); p.set(x, y, z); M4.compose(p, q, s); for (const m of meshes) m.setMatrixAt(i, M4); },
+    commit() { for (const m of meshes) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); } },
+    finish(k) { for (const m of meshes) m.count = k; this.commit(); },
+  };
+}
+
+/** نسخة واحدة من وحدة مسماة داخل ملف GLB، موضوعة ومدارة. */
+export function place(gltf, name, x = 0, y = 0, z = 0, rot = 0, sc = 1, { shadows = true } = {}) {
+  const o = instance(gltf, name);
+  o.position.set(x, y, z); o.rotation.y = rot;
+  typeof sc === 'number' ? o.scale.setScalar(sc) : o.scale.set(...sc);
+  o.traverse(m => { if (m.isMesh) { m.castShadow = shadows; m.receiveShadow = true; } });
+  return o;
+}
+
+/** مادة من ملف GLB (مثل رمل الأرض) مستنسخة بتكرار مختلف للنسيج. */
+export function materialOf(gltf, objName, repeat = 1) {
+  let mat = null;
+  gltf.scene.getObjectByName(objName)?.traverse(o => { if (!mat && o.isMesh) mat = o.material; });
+  if (!mat) return null;
+  const m = mat.clone();
+  for (const k of ['map', 'normalMap', 'roughnessMap']) if (m[k]) { m[k] = m[k].clone(); m[k].wrapS = m[k].wrapT = THREE.RepeatWrapping; m[k].repeat.set(repeat, repeat); m[k].needsUpdate = true; }
+  return m;
+}
+
+// ---------------------------------------------------------------------
+//  إضاءة HDRI (صور بانورامية حرة CC0 من Poly Haven) عبر PMREM
+// ---------------------------------------------------------------------
+const hdrCache = new Map();
+export function hdrEnvironment(renderer, file) {
+  const key = file;
+  if (hdrCache.has(key)) return hdrCache.get(key);
+  const p = import('three/addons/loaders/HDRLoader.js').then(({ HDRLoader }) => new Promise((res, rej) => {
+    new HDRLoader().load(new URL(`../../assets/env/${file}`, import.meta.url).href, (tex) => {
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      const pm = new THREE.PMREMGenerator(renderer);
+      const env = pm.fromEquirectangular(tex).texture;
+      pm.dispose(); tex.dispose();
+      res(env);
+    }, undefined, rej);
+  }));
+  hdrCache.set(key, p);
+  p.catch(() => hdrCache.delete(key));
+  return p;
 }

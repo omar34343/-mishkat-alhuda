@@ -33,6 +33,9 @@ BONES = {  # الاسم: (الرأس، الذيل، الأب)
     'thighR': ((LX, 0, HIP_Z - 0.02), (LX, 0, HIP_Z - 0.47), 'hips'),
     'shinR': ((LX, 0, HIP_Z - 0.47), (LX, 0, HIP_Z - 0.92), 'thighR'),
     'footR': ((LX, 0, HIP_Z - 0.92), (LX, 0.15, 0.0), 'shinR'),
+    # عظام ثانوية لحركة القماش (يحرّكها التطبيق بنابض مُخمَّد حسب السرعة والخطوة)
+    'skirtF': ((0, 0.06, HIP_Z - 0.02), (0, 0.10, 0.30), 'hips'),
+    'skirtB': ((0, -0.06, HIP_Z - 0.02), (0, -0.10, 0.30), 'hips'),
 }
 
 
@@ -369,6 +372,26 @@ def bind(ob, rig, auto=True, **kw):
         m.object = rig
 
 
+def add_skirt_weights(ob, z_top=0.95, amount=0.6):
+    """يوزّع جزءاً من وزن أسفل الإزار/الثوب على عظمتي القماش حتى يتأرجح بطبيعية."""
+    for n in ('skirtF', 'skirtB'):
+        if n not in ob.vertex_groups:
+            ob.vertex_groups.new(name=n)
+    gF, gB = ob.vertex_groups['skirtF'], ob.vertex_groups['skirtB']
+    for v in ob.data.vertices:
+        p = v.co
+        if p.z >= z_top or abs(p.x) > 0.32:
+            continue
+        w = min(1.0, (z_top - p.z) / 0.62) ** 1.3 * amount
+        for g in v.groups:
+            g.weight *= (1 - w)
+        f = min(1.0, max(0.0, 0.5 + p.y / 0.26))
+        if w * f > 0.005:
+            gF.add([v.index], w * f, 'REPLACE')
+        if w * (1 - f) > 0.005:
+            gB.add([v.index], w * (1 - f), 'REPLACE')
+
+
 def region_body(p):
     """منطقة العظام المسموحة لنقطة ملبس على الجسم."""
     if p.z > 1.47:
@@ -486,6 +509,7 @@ def build():
     skirt = tube('ThobeSkirt', [(1.13, 0.160, 0.120, 0.006), (1.02, 0.172, 0.127, 0.004), (0.92, 0.185, 0.132, 0.0), (0.70, 0.215, 0.150, 0.0), (0.40, 0.235, 0.165, 0.005), (0.07, 0.255, 0.180, 0.01)], m_cot)
     thobe = join([thobe_top, skirt], 'Thobe')
     bind(thobe, rig, auto=False, allow=lambda p: skirt_region(p) if p.z < 1.0 and abs(p.x) < 0.2 else region_body(p), power=5)
+    add_skirt_weights(thobe, 0.92, 0.55)
     cap = prim('sphere', 'Taqiyah', m_cap, loc=(0, 0.0, 1.732), scale=(0.104, 0.116, 0.112), segments=28, ring_count=14)
     bm = bmesh.new()
     bm.from_mesh(cap.data)
@@ -502,6 +526,7 @@ def build():
     fold = tube('IzarFold', [(1.075, 0.172, 0.128, 0.004), (1.03, 0.176, 0.131, 0.004)], m_towel)
     izar = join([izar, fold], 'Izar')
     bind(izar, rig, auto=False, allow=skirt_region, power=5)
+    add_skirt_weights(izar, 0.95, 0.6)
 
     def rida_keep(idtiba):
         def k(c):
@@ -530,6 +555,14 @@ def build():
     sand = join(sandals, 'Sandals')
     bind(sand, rig, auto=False, allow=lambda p: ['footL' if p.x < 0 else 'footR'])
 
+    # ---------- كوب زمزم (يُثبَّت في يد الشخص داخل التطبيق)
+    m_cup = mat('Cup', (0.97, 0.97, 0.96, 1), 0.35)
+    from common import lathe
+    cup = lathe('ZamzamCup', [(0.0, 0.0), (0.024, 0.0), (0.026, 0.004), (0.036, 0.095), (0.034, 0.096), (0.022, 0.006), (0.0, 0.006)], 24, m_cup)
+    cup.location = (2.0, 0, 0)
+    apply_tf(cup)
+    smooth(cup)
+
     # ---------- نسخ الحشود (بلا هيكل، قليلة المضلعات)
     crowd = []
     for kind, outfit in (('CrowdIhram', [izar, rida]), ('CrowdThobe', [thobe, cap])):
@@ -553,7 +586,7 @@ def build():
 
     # إخفاء ما لا يلزم افتراضياً يتم داخل التطبيق؛ هنا نصدّر كل شيء
     body_parts = split_body(body)
-    objs = [rig] + body_parts + [head_m, hair_m, beard_m, thobe, cap, izar, rida, rida_i, sand] + crowd
+    objs = [rig] + body_parts + [head_m, hair_m, beard_m, thobe, cap, izar, rida, rida_i, sand, cup] + crowd
     for o in objs:
         o.select_set(True)
     export('person.glb', objs, animations=False, skins=True)
