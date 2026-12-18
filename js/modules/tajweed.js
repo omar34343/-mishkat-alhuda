@@ -1,7 +1,7 @@
 // =====================================================================
-//  دورة التجويد — دروس منظمة + رسم توضيحي ثنائي الأبعاد (SVG) متحرك
-//  لمقطع جانبي للفم والحلق واللسان والشفتين والخيشوم يُظهر مخرج كل حرف:
-//  يتحرك اللسان والشفتان إلى موضع النطق، ويجري تيار الهواء من الحنجرة إلى المخرج.
+//  دورة التجويد — دروس الكتاب على شكل مسار + محاكاة تشريحية متحركة (SVG)
+//  لمقطع جانبي مفصّل للرأس والمسار الصوتي يُظهر مخرج كل حرف: يتحرك اللسان والشفتان
+//  إلى موضع النطق، وتجري جزيئات الهواء من الأوتار الصوتية عبر الحلق إلى المخرج ثم تخرج.
 // =====================================================================
 import { $, $$, esc, arNum, store, normAr } from '../core/util.js';
 import { STAGES, REVIEW, SOURCE } from '../data/tajweedCourse.js';
@@ -71,35 +71,128 @@ function smoothPath(pts) {
   return d;
 }
 const tonguePath = (pts) => smoothPath(pts) + ` L270,330 C230,330 170,300 130,276 C116,268 104,256 ${pts[0][0]},${pts[0][1]} Z`;
+// أسماء الحروف ومقاطع نطقها (حرف ساكن مسبوق بهمزة مفتوحة، وحروف المد بعد حرف متحرك)
+const LNAME = { ء: 'Hamzah', هـ: 'Ha', ع: 'Ayn', ح: 'Haa', غ: 'Ghayn', خ: 'Kha', ق: 'Qaf', ك: 'Kaf', ج: 'Jeem', ش: 'Sheen', ي: 'Ya', ض: 'Daad', ل: 'Lam', ن: 'Noon', ر: 'Ra', ط: 'Taa', د: 'Dal', ت: 'Ta', ص: 'Saad', ز: 'Zay', س: 'Seen', ظ: 'Dhaa', ذ: 'Dhal', ث: 'Tha', ف: 'Fa', ب: 'Ba', م: 'Meem', و: 'Waw', ا: 'Alif', 'غنة': 'Ghunnah' };
+const ARNAME = { ء: 'الهمزة', هـ: 'الهاء', ع: 'العين', ح: 'الحاء', غ: 'الغين', خ: 'الخاء', ق: 'القاف', ك: 'الكاف', ج: 'الجيم', ش: 'الشين', ي: 'الياء', ض: 'الضاد', ل: 'اللام', ن: 'النون', ر: 'الراء', ط: 'الطاء', د: 'الدال', ت: 'التاء', ص: 'الصاد', ز: 'الزاي', س: 'السين', ظ: 'الظاء', ذ: 'الذال', ث: 'الثاء', ف: 'الفاء', ب: 'الباء', م: 'الميم', و: 'الواو', ا: 'الألف' };
+const syllable = (c, mk) => mk === 'jawf' ? ({ ا: 'بَا', و: 'بُو', ي: 'بِي' })[c] : c === 'غنة' ? 'أَنّْ' : 'أَ' + (c === 'هـ' ? 'ه' : c === 'ء' ? 'ءْ' : c + 'ْ');
+const lettersOf = (m) => m[0] === 'khay' ? ['غنة'] : m[2].split(' ').filter(x => /^[\u0621-\u064A]+$/.test(x) && x.length <= 2);
+
+// ---------- المحاكاة التشريحية: مقطع جانبي مفصّل للرأس والمسار الصوتي ----------
+const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2" fill="currentColor"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2" fill="currentColor"/></svg>';
+const WAVE = '<svg class="ts-wv" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const LABELS = [
+  // [النص، نقطة الإشارة، موضع التسمية]
+  ['التجويف الأنفي', [140, 172], [44, 122]],
+  ['الحنك الصلب', [160, 190], [156, 108]],
+  ['الحنك الرخو', [236, 197], [252, 118]],
+  ['اللهاة', [257, 226], [336, 150]],
+  ['الشفتان', [62, 252], [34, 286]],
+  ['تيار الهواء', [26, 228], [36, 206]],
+  ['البلعوم', [289, 280], [352, 262]],
+  ['الحنجرة', [252, 352], [196, 352]],
+  ['الأوتار الصوتية', [279, 368], [200, 388]],
+  ['مجرى الهواء', [278, 416], [206, 424]],
+];
 function diagram() {
-  return `<svg class="tj-svg" viewBox="20 90 360 330" role="img" aria-label="مقطع جانبي للفم والحلق">
-    <defs><radialGradient id="tjGlow"><stop offset="0" stop-color="#ffcf4a" stop-opacity=".95"/><stop offset="1" stop-color="#ffcf4a" stop-opacity="0"/></radialGradient></defs>
-    <!-- الوجه والرأس -->
-    <path class="tj-skin" d="M150,95 C110,98 80,120 74,150 L56,178 C52,186 58,192 66,192 L70,198 C62,204 62,214 68,220 L66,226 C60,232 62,246 70,250 C66,262 70,276 84,282 C100,292 118,296 130,300 C150,330 170,360 176,420 L380,420 L380,95 Z"/>
-    <!-- التجويف الأنفي (الخيشوم) -->
-    <path class="tj-nasal" id="tjNasal" d="M66,180 C90,166 140,156 200,160 C236,162 258,170 268,186 C250,184 230,182 214,184 L110,190 C92,192 76,190 66,186 Z"/>
-    <!-- الحنك الصلب واللحمي واللهاة -->
-    <path class="tj-palate" d="M96,204 C120,190 168,182 214,186 C238,188 254,198 262,212"/>
-    <path class="tj-velum" id="tjVelum" d="M214,186 C238,188 254,198 262,212 C266,222 262,230 256,226 C250,214 236,202 214,196 Z"/>
-    <!-- الجوف (يضيء عند اختياره) -->
-    <path class="tj-cavity" id="tjCavity" d="M100,220 C130,206 200,196 240,206 C262,214 272,230 274,260 L280,380 L268,380 L262,300 C250,262 230,240 200,236 C170,234 130,236 104,240 Z"/>
-    <!-- الحلق والحنجرة -->
-    <path class="tj-throat" d="M270,200 C280,240 282,300 288,390 M262,236 C266,280 268,330 274,390"/>
-    <path class="tj-larynx" d="M268,372 L290,368 M270,378 L292,374"/>
-    <path class="tj-lead" d="M276,262 L304,262 M285,318 L304,318 M288,364 L304,364"/><text class="tj-lbl" x="308" y="265">أدنى الحلق</text><text class="tj-lbl" x="308" y="321">وسط الحلق</text><text class="tj-lbl" x="308" y="367">أقصى الحلق</text>
-    <!-- الأسنان -->
-    <path class="tj-tooth" d="M90,204 L98,204 L96,226 L90,226 Z"/><path class="tj-tooth" d="M90,250 L98,250 L96,234 L90,234 Z"/>
-    <!-- الشفتان -->
-    <path class="tj-lip" id="tjLipU" d="M62,196 C74,198 86,202 92,206 L90,214 C80,220 70,222 60,222 C56,212 56,202 62,196 Z"/>
-    <path class="tj-lip" id="tjLipL" d="M60,240 C70,238 82,240 90,244 L92,252 C84,262 72,266 62,264 C56,256 56,246 60,240 Z"/>
-    <!-- اللسان -->
-    <path class="tj-tongue" id="tjTongue" d="${tonguePath(REST)}"/>
-    <!-- تيار الهواء والمخرج -->
-    <path class="tj-air" id="tjAir" d="M280,380 C278,320 276,260 250,230 C220,210 150,212 70,232"/>
-    <circle class="tj-spot" id="tjSpot" cx="170" cy="270" r="18" fill="url(#tjGlow)"/>
-    <circle class="tj-dot" id="tjDot" cx="170" cy="270" r="4"/>
-    <text class="tj-lbl mid" x="76" y="282">الشفتان</text><text class="tj-lbl mid" x="160" y="176">الخيشوم</text><text class="tj-lbl mid" x="160" y="200">الحنك الأعلى</text><text class="tj-lbl mid" x="190" y="300">اللسان</text>
-  </svg>`;
+  const lab = LABELS.map(([t, [px, py], [lx, ly]]) => `<g class="ts-lab"><path d="M${px},${py} L${lx},${ly}"/><circle cx="${px}" cy="${py}" r="1.8"/><g class="ts-pill" data-x="${lx}" data-y="${ly}"><rect rx="6"/><text x="${lx}" y="${ly + 3}">${t}</text></g></g>`).join('');
+  const rings = Array.from({ length: 6 }, (_, i) => `<path class="ts-ring" d="M262,${388 + i * 9} C270,${391 + i * 9} 286,${391 + i * 9} 295,${388 + i * 9}"/>`).join('');
+  const verts = Array.from({ length: 9 }, (_, i) => `<rect class="ts-vert" x="${322 + i * 1.2}" y="${236 + i * 24}" width="26" height="19" rx="5"/>`).join('');
+  return `<svg class="ts-svg" viewBox="0 88 400 352" role="img" aria-label="مقطع تشريحي جانبي للرأس والحلق يوضح مخرج الحرف">
+  <defs>
+    <radialGradient id="tsBg" cx=".55" cy=".45" r=".8"><stop offset="0" stop-color="#14594a"/><stop offset=".7" stop-color="#0b3a31"/><stop offset="1" stop-color="#062520"/></radialGradient>
+    <linearGradient id="tsSkin" x1="0" y1="0" x2="1" y2=".4"><stop offset="0" stop-color="#f7d2b4"/><stop offset=".55" stop-color="#eab693"/><stop offset="1" stop-color="#c9876a"/></linearGradient>
+    <linearGradient id="tsCut" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9a48f"/><stop offset="1" stop-color="#c97464"/></linearGradient>
+    <linearGradient id="tsBone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf1dc"/><stop offset="1" stop-color="#dcc49a"/></linearGradient>
+    <linearGradient id="tsSoft" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1a3a0"/><stop offset="1" stop-color="#c55c66"/></linearGradient>
+    <radialGradient id="tsTongue" cx=".45" cy=".25" r=".9"><stop offset="0" stop-color="#f08c8e"/><stop offset=".6" stop-color="#d0606a"/><stop offset="1" stop-color="#9c3a48"/></radialGradient>
+    <linearGradient id="tsLip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e98c86"/><stop offset="1" stop-color="#b8545c"/></linearGradient>
+    <linearGradient id="tsCav" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4a1524"/><stop offset="1" stop-color="#2a0b15"/></linearGradient>
+    <radialGradient id="tsGlow"><stop offset="0" stop-color="#fff6c8"/><stop offset=".35" stop-color="#ffd24a" stop-opacity=".9"/><stop offset="1" stop-color="#ffb000" stop-opacity="0"/></radialGradient>
+    <filter id="tsBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>
+    <filter id="tsShadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".35"/></filter>
+  </defs>
+  <rect x="0" y="88" width="400" height="352" fill="url(#tsBg)"/>
+  <g opacity=".08" stroke="#d9b45a" fill="none"><circle cx="330" cy="140" r="60"/><circle cx="330" cy="140" r="40"/><path d="M270,140 H390 M330,80 V200"/></g>
+  <g filter="url(#tsShadow)">
+    <!-- الرأس والعنق -->
+    <path fill="url(#tsSkin)" d="M150,92 C110,96 82,118 74,148 L56,176 C51,185 57,192 66,192 L70,198 C62,204 62,214 68,220 L66,226 C60,232 62,246 70,250 C66,262 70,276 84,282 C100,292 118,296 130,300 C150,330 168,362 174,440 L372,440 C362,380 360,320 372,262 C392,200 380,118 322,98 C272,80 200,84 150,92 Z"/>
+  </g>
+  <!-- سطح المقطع الداخلي -->
+  <path fill="url(#tsCut)" opacity=".9" d="M74,150 C110,140 200,138 262,160 C300,174 312,220 312,270 L314,440 L182,440 C176,380 160,334 136,300 C120,292 100,288 86,280 C74,272 70,262 72,252 C66,246 64,236 68,228 C64,220 64,208 72,200 C64,194 62,186 70,178 Z"/>
+  <!-- الأذن -->
+  <path d="M352,168 C372,160 386,178 382,200 C378,222 368,230 360,236 C354,240 350,232 354,226 C362,216 366,206 362,194 C358,182 350,180 346,184" fill="#e4a283" stroke="#b9765c" stroke-width="2"/>
+  <!-- الفقرات والعظم -->
+  ${verts}
+  <!-- التجويف الأنفي والقرينات -->
+  <path id="tjNasal" class="ts-nasal" d="M68,182 C92,164 140,152 200,154 C238,156 262,168 272,190 C252,186 232,184 214,186 L110,192 C92,194 78,192 68,188 Z"/>
+  <path fill="#d77f80" d="M96,174 C130,160 180,158 214,166 C190,170 150,172 110,180 Z"/><path fill="#cc6e73" d="M104,186 C140,176 190,174 236,178 C200,182 150,186 118,190 Z"/><path fill="#c96a70" d="M150,164 C180,156 220,158 246,170 C220,168 186,168 160,170 Z"/>
+  <!-- الحنك الصلب (عظمي) والرخو واللهاة -->
+  <path fill="url(#tsBone)" stroke="#c4a879" stroke-width=".8" d="M94,204 C120,190 168,181 214,185 L214,194 C168,190 124,198 98,212 Z"/>
+  <path fill="url(#tsSoft)" d="M214,185 C238,187 254,197 262,211 C267,221 264,233 256,230 C250,217 236,204 214,194 Z"/>
+  <!-- تجويف الفم والبلعوم والحنجرة -->
+  <path fill="url(#tsCav)" d="M98,212 C130,198 196,192 238,202 C256,208 264,220 266,236 L268,300 L272,330 L262,340 L262,440 L296,440 L296,330 C294,268 292,226 274,198 C270,190 264,186 256,184 L256,186 C262,196 266,206 264,214 Z"/>
+  <path class="ts-cavity" id="tjCavity" d="M100,220 C130,206 200,196 240,206 C262,214 272,230 274,260 L282,380 L268,380 L262,300 C250,262 230,240 200,236 C170,234 130,236 104,240 Z"/>
+  <!-- المريء خلف الحنجرة -->
+  <path fill="#d98c86" opacity=".85" d="M298,334 C300,370 300,410 300,440 L314,440 C314,410 312,370 310,334 Z"/>
+  <!-- لسان المزمار والحنجرة والأوتار والقصبة -->
+  <path fill="#f2c9a4" stroke="#c9946d" stroke-width=".8" d="M268,320 C258,302 262,288 272,282 C272,298 274,310 280,322 Z"/>
+  <path fill="url(#tsBone)" opacity=".95" d="M240,338 L262,334 L262,382 L246,384 C240,370 238,352 240,338 Z"/>
+  <path id="tsCordA" class="ts-cord" d="M262,363 L281,368 L262,373 Z"/><path id="tsCordB" class="ts-cord" d="M296,363 L284,368 L296,373 Z"/>
+  ${rings}
+  <!-- الأسنان واللثة وعظم الفك -->
+  <path fill="#e5888a" d="M84,198 C92,196 100,198 104,204 L102,214 C96,210 90,210 86,212 Z"/>
+  <path class="ts-tooth" d="M88,204 C92,202 98,203 100,206 L98,228 C96,231 92,231 90,228 Z"/>
+  <path fill="url(#tsBone)" opacity=".9" d="M88,256 C92,272 104,282 120,288 C146,298 170,300 196,300 L198,292 C170,292 140,288 118,278 C104,272 96,264 94,254 Z"/>
+  <path fill="#e5888a" d="M86,254 C92,258 100,258 104,252 L102,244 C96,246 90,246 86,246 Z"/>
+  <path class="ts-tooth" d="M89,250 C92,252 97,252 99,249 L97,232 C95,230 92,230 90,232 Z"/>
+  <!-- الشفتان -->
+  <path id="tjLipU" class="ts-lip" d="M60,196 C74,197 86,201 92,206 L90,214 C80,220 70,222 60,222 C55,212 55,202 60,196 Z"/>
+  <path id="tjLipL" class="ts-lip" d="M58,240 C70,238 82,240 90,244 L92,252 C84,262 72,266 61,264 C55,256 55,246 58,240 Z"/>
+  <!-- اللسان -->
+  <path id="tjTongue" class="ts-tongue" d="${tonguePath(REST)}"/>
+  <path class="ts-sheen" d="M120,236 C150,228 200,226 240,238"/>
+  <!-- التسميات -->
+  ${lab}
+  <!-- تيار الهواء -->
+  <path id="tjAir" class="ts-air" d=""/>
+  <g id="tsParts" filter="url(#tsBlur)"></g><g id="tsParts2"></g>
+  <!-- المخرج -->
+  <circle id="tjSpot" class="ts-spot" cx="170" cy="270" r="26" fill="url(#tsGlow)"/>
+  <circle id="tjDot" class="ts-dot" cx="170" cy="270" r="3.6"/>
+  <g id="tsCall" class="ts-call"><path/><g class="ts-pill gold"><rect rx="8"/><text class="t1"></text><text class="t2"></text></g></g>
+</svg>`;
+}
+function sizePills(svg) {
+  svg.querySelectorAll('.ts-pill').forEach(g => {
+    const texts = [...g.querySelectorAll('text')].filter(t => t.textContent);
+    if (!texts.length) return;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    texts.forEach(t => { const b = t.getBBox(); x1 = Math.min(x1, b.x); y1 = Math.min(y1, b.y); x2 = Math.max(x2, b.x + b.width); y2 = Math.max(y2, b.y + b.height); });
+    const r = g.querySelector('rect'), px = 5, py = 2.5;
+    r.setAttribute('x', x1 - px); r.setAttribute('y', y1 - py); r.setAttribute('width', x2 - x1 + px * 2); r.setAttribute('height', y2 - y1 + py * 2);
+  });
+}
+// مسار تيار الهواء: من القصبة عبر الأوتار والحلق إلى المخرج ثم يخرج من الفم (أو الأنف للغنة)
+function airPath(id, x, y) {
+  const base = [[279, 438], [280, 372], [284, 326], [280, 276], [268, 236]];
+  if (id === 'khay' || id === 'nun') return smoothPath([...base, [252, 204], [232, 178], [180, 170], [120, 176], [70, 182], [6, 176]]);
+  const oral = [[236, 214], [200, 216], [160, 220], [124, 224], [96, 228]].filter(p => !(x < 262 && Math.abs(p[0] - x) < 22));
+  if (x < 262) oral.push([x, y + (y < 220 ? 6 : 0)]);
+  oral.sort((a, b) => b[0] - a[0]);
+  const lipsOut = id === 'shafa' ? [[66, 231], [34, 230], [4, 229]] : [[62, 230], [34, 229], [4, 228]];
+  return smoothPath([...base, ...oral.filter(p => p[0] > 66), ...lipsOut]);
+}
+function vocalInset() {
+  return `<div class="ts-inset"><svg viewBox="0 0 100 100" aria-hidden="true">
+    <defs><radialGradient id="tsIn" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#f3a6a0"/><stop offset=".7" stop-color="#c8636a"/><stop offset="1" stop-color="#7d2c38"/></radialGradient></defs>
+    <circle cx="50" cy="50" r="48" fill="url(#tsIn)"/>
+    <path d="M14,50 C26,30 74,30 86,50 C74,70 26,70 14,50 Z" fill="#a8414f" opacity=".5"/>
+    <path class="ts-glottis" d="M50,22 L40,78 L60,78 Z" fill="#3a0f1a"/>
+    <path class="ts-fold l" d="M50,22 C44,40 40,60 38,80 L30,80 C34,58 42,36 50,22 Z" fill="#fbeedd"/>
+    <path class="ts-fold r" d="M50,22 C56,40 60,60 62,80 L70,80 C66,58 58,36 50,22 Z" fill="#fbeedd"/>
+    <g class="ts-puffs" fill="#9fe8ff"><circle cx="50" cy="70" r="2"/><circle cx="48" cy="56" r="1.6"/><circle cx="52" cy="42" r="1.4"/></g>
+  </svg><small>حركة الأوتار الصوتية عند النطق</small></div>`;
 }
 
 // ---------- دورة الكتاب: عرض الدروس ومحرك التدريبات ----------
@@ -253,21 +346,84 @@ export async function mount(view, ctx) {
     };
     anim = requestAnimationFrame(step);
   }
-  function showMakhraj(id) {
+  // ---------- جزيئات الهواء وتشغيل النطق ----------
+  let partRAF = null, speaking = false, curLetter = null, curMk = null;
+  function startParticles() {
+    cancelAnimationFrame(partRAF);
+    const air = $('#tjAir'), g1 = $('#tsParts'), g2 = $('#tsParts2'); if (!air || !g1) return;
+    const N = 26, ns = 'http://www.w3.org/2000/svg';
+    g1.innerHTML = ''; g2.innerHTML = '';
+    const ps = Array.from({ length: N }, (_, i) => {
+      const glow = document.createElementNS(ns, 'circle'), core = document.createElementNS(ns, 'circle');
+      const r = 1.4 + (i % 4) * .55; glow.setAttribute('r', r * 2.4); core.setAttribute('r', r * .8);
+      glow.setAttribute('fill', '#47c8ff'); core.setAttribute('fill', '#e6fbff'); g1.appendChild(glow); g2.appendChild(core);
+      return { glow, core, ph: i / N, jit: ((i * 37) % 11 - 5) * .45 };
+    });
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tick = (now) => {
+      const len = air.getTotalLength(); if (!len) { partRAF = requestAnimationFrame(tick); return; }
+      const speed = speaking ? 1500 : 3400;
+      ps.forEach(p => {
+        const t = reduce ? p.ph : ((now / speed) + p.ph) % 1, pt = air.getPointAtLength(t * len);
+        const a = Math.sin(Math.PI * t) * (speaking ? 1 : .7);
+        [p.glow, p.core].forEach(c => { c.setAttribute('cx', pt.x + p.jit); c.setAttribute('cy', pt.y + p.jit * .6); c.setAttribute('opacity', a.toFixed(2)); });
+      });
+      if (!reduce) partRAF = requestAnimationFrame(tick);
+    };
+    partRAF = requestAnimationFrame(tick);
+  }
+  function setSpeaking(on) {
+    speaking = on;
+    $('.ts-card')?.classList.toggle('speaking', on);
+    $('#tsPlay')?.classList.toggle('on', on);
+    $('#tsPlay') && ($('#tsPlay').innerHTML = on ? PAUSE : PLAY);
+  }
+  function speak(c, mk) {
+    if (speaking) { try { speechSynthesis.cancel(); } catch {} setSpeaking(false); return; }
+    const text = syllable(c, mk);
+    setSpeaking(true);
+    const done = () => setSpeaking(false);
+    try {
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-SA'; u.rate = .6;
+      const v = speechSynthesis.getVoices().find(v => /^ar/i.test(v.lang)); if (v) u.voice = v;
+      u.onend = done; u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u);
+      setTimeout(() => { if (speaking && !speechSynthesis.speaking) done(); }, 2500);
+    } catch { setTimeout(done, 1400); }
+  }
+  function selectLetter(c) {
+    curLetter = c;
+    $$('[data-say]').forEach(b => b.classList.toggle('on', b.dataset.say === c));
+    const m = MAKHARIJ.find(x => x[0] === curMk);
+    $('#tsName').innerHTML = `<b class="ar">${esc(syllable(c, m[0]))}</b><span>${esc(LNAME[c] || '')}</span>`;
+  }
+  function showMakhraj(id, letter) {
     const m = MAKHARIJ.find(x => x[0] === id) || MAKHARIJ[0];
-    st.mk = m[0]; save();
-    const [, name, letters, [x, y], shape, lips, desc, nasal] = m;
+    st.mk = m[0]; save(); curMk = m[0];
+    const [, name, , [x, y], shape, lips, desc, nasal] = m;
     $$('[data-mk]').forEach(b => b.classList.toggle('on', b.dataset.mk === m[0]));
     const spot = $('#tjSpot'), dot = $('#tjDot');
     spot.setAttribute('cx', x); spot.setAttribute('cy', y); dot.setAttribute('cx', x); dot.setAttribute('cy', y);
     spot.classList.remove('pulse'); void spot.getBoundingClientRect(); spot.classList.add('pulse');
     $('#tjCavity').classList.toggle('on', m[0] === 'jawf');
     $('#tjNasal').classList.toggle('on', !!nasal || m[0] === 'khay');
-    const air = $('#tjAir');
-    const dAir = m[0] === 'khay' ? 'M280,380 C278,320 274,240 262,206 C250,180 200,166 70,182' : m[0] === 'aqsa' ? `M282,384 L${x},${y}` : `M280,380 C278,320 276,${Math.max(y + 20, 240)} ${Math.min(270, x + 60)},${Math.max(y + 8, 214)} S${x + 20},${y} ${x},${y}`;
-    air.setAttribute('d', dAir); air.classList.remove('flow'); void air.getBoundingClientRect(); air.classList.add('flow');
+    $('#tjAir').setAttribute('d', airPath(m[0], x, y));
+    // تسمية المخرج المتوهجة
+    const letters = lettersOf(m);
+    const right = x > 236, lx = right ? 340 : Math.min(330, Math.max(70, x + (x < 120 ? 40 : 0))), ly = right ? Math.max(118, y - 30) : (y > 236 ? y + 34 : 140);
+    const call = $('#tsCall');
+    call.querySelector('path').setAttribute('d', `M${x},${y} L${lx},${ly}`);
+    const pill = call.querySelector('.ts-pill'), t1 = pill.querySelector('.t1'), t2 = pill.querySelector('.t2');
+    t1.setAttribute('x', lx); t1.setAttribute('y', ly - 1); t1.textContent = name;
+    t2.setAttribute('x', lx); t2.setAttribute('y', ly + 10); t2.textContent = m[0] === 'khay' ? '(مخرج الغنة)' : m[0] === 'jawf' ? '(مخرج حروف المد)' : `(مخرج ${letters.map(l => ARNAME[l] || l).join(' و')})`;
+    call.classList.remove('in'); void call.getBoundingClientRect(); call.classList.add('in');
+    sizePills(call.closest('svg'));
+    $$('.ts-lab').forEach(g => { const p = g.querySelector('.ts-pill'); const dx = Math.abs(+p.dataset.x - lx), dy = Math.abs(+p.dataset.y - ly); g.classList.toggle('dim', dx < 70 && dy < 20); });
     animateTo(shape, lips);
-    $('#tjInfo').innerHTML = `<h3>${esc(name)}</h3><div class="tj-letters">${letters.split(' ').map(l => `<span>${esc(l)}</span>`).join('')}</div><p>${esc(desc)}</p>`;
+    $('#tsTitle').textContent = name;
+    $('#tsKeys').innerHTML = letters.map(c => `<button class="ts-key" data-say="${c}" aria-label="انطق ${esc(c)}"><span class="ar">${esc(c === 'غنة' ? 'نّ' : c)}</span>${WAVE}</button>`).join('');
+    $('#tsDesc').innerHTML = `<p>${esc(desc)}</p>`;
+    selectLetter(letter && letters.includes(letter) ? letter : letters[0]);
+    startParticles();
   }
   function renderCourse(L, main) {
     const stage = STAGES.find(s => s.id === L.stage);
@@ -299,16 +455,29 @@ export async function mount(view, ctx) {
   function render() {
     const main = $('#tjMain'); main.onclick = null;
     $('#tjPathView').hidden = st.open; main.hidden = !st.open;
+    cancelAnimationFrame(partRAF); try { speechSynthesis.cancel(); } catch {} speaking = false;
     if (!st.open) { cancelAnimationFrame(anim); renderPath(); return; }
     const L = ALL.find(l => l.id === st.lesson) || ALL[0];
     if (L.course) { renderCourse(L, main); addPager(L, main); topBar(L, main); return; }
     if (L.interactive) {
-      main.innerHTML = `<h2>${esc(L.t)}</h2><p class="muted">المخارج سبعة عشر في خمسة مواضع عامة: الجوف، والحلق، واللسان، والشفتان، والخيشوم. اختر مخرجاً أو حرفاً لترى موضعه وحركة اللسان والشفتين.</p>
-        <div class="tj-stage">${diagram()}<div class="tj-side"><div class="tj-info" id="tjInfo"></div>
-          <div class="tj-mks">${MAKHARIJ.map(([id, n, l]) => `<button data-mk="${id}"><b>${esc(l)}</b><small>${esc(n)}</small></button>`).join('')}</div></div></div>
-        <h4>أو اختر حرفاً:</h4><div class="tj-abc">${Object.keys(MAKH_OF).map(c => `<button data-ch="${c}">${c}</button>`).join('')}<button data-ch="ا">ا</button></div>`;
-      main.onclick = (e) => { const b = e.target.closest('[data-mk]'); if (b) showMakhraj(b.dataset.mk); const c = e.target.closest('[data-ch]'); if (c) showMakhraj(c.dataset.ch === 'ا' ? 'jawf' : MAKH_OF[c.dataset.ch]); };
-      cur = REST.map(p => [...p]); showMakhraj(st.mk);
+      main.innerHTML = `<p class="ts-sub">اختر مخرجاً أو حرفاً لترى موضعه وحركة اللسان والشفتين.</p>
+        <div class="ts-card">${diagram()}${vocalInset()}</div>
+        <div class="ts-ctrl">
+          <h3 id="tsTitle"></h3>
+          <div class="ts-keyrow"><div id="tsKeys" class="ts-keys"></div><span class="ts-badge">${WAVE}<span>نطق آلي تقريبي<br><small>والأصل التلقي من شيخ متقن</small></span></span></div>
+          <div class="ts-player"><button id="tsPlay" class="ts-play" aria-label="تشغيل النطق">${PLAY}</button><div class="ts-bars">${Array.from({ length: 34 }, (_, i) => `<i style="--h:${(22 + Math.abs(Math.sin(i * 1.7) * 60 + Math.sin(i * .6) * 18)).toFixed(0)}%;--d:${(i % 7) * .07}s"></i>`).join('')}</div><div id="tsName" class="ts-name"></div></div>
+          <div id="tsDesc" class="ts-desc"></div>
+          <h4>المخارج السبعة عشر</h4>
+          <div class="tj-mks">${MAKHARIJ.map(([id, n, l]) => `<button data-mk="${id}"><b>${esc(id === 'khay' ? 'الغنّة' : l.replace(' (المدّية)', ''))}</b><small>${esc(n)}</small></button>`).join('')}</div>
+          <h4>أو اختر حرفاً:</h4><div class="tj-abc">${Object.keys(MAKH_OF).map(c => `<button data-ch="${c}">${c}</button>`).join('')}<button data-ch="ا">ا</button></div>
+        </div>`;
+      main.onclick = (e) => {
+        const b = e.target.closest('[data-mk]'); if (b) { showMakhraj(b.dataset.mk); $('.ts-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        const c = e.target.closest('[data-ch]'); if (c) { showMakhraj(c.dataset.ch === 'ا' ? 'jawf' : MAKH_OF[c.dataset.ch], c.dataset.ch); $('.ts-card').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        const k = e.target.closest('[data-say]'); if (k) { if (speaking) { try { speechSynthesis.cancel(); } catch {} setSpeaking(false); } selectLetter(k.dataset.say); speak(k.dataset.say, curMk); }
+        if (e.target.closest('#tsPlay')) speak(curLetter, curMk);
+      };
+      cur = REST.map(p => [...p]); sizePills($('.ts-svg')); showMakhraj(st.mk);
     } else if (L.sifat) {
       main.innerHTML = `<h2>${esc(L.t)}</h2>
         <div class="tj-rules">
@@ -336,5 +505,5 @@ export async function mount(view, ctx) {
     const b = e.target.closest('[data-l]'); if (b) { st.lesson = b.dataset.l; st.open = true; save(); render(); scrollTo({ top: 0 }); }
   });
   refreshNav(); render();
-  return () => cancelAnimationFrame(anim);
+  return () => { cancelAnimationFrame(anim); cancelAnimationFrame(partRAF); try { speechSynthesis.cancel(); } catch {} };
 }
