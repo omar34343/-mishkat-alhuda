@@ -11,6 +11,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { $, $$, esc, arNum, store } from '../core/util.js';
 import { t } from '../core/i18n.js';
+import * as N from '../core/narrator.js';
+import * as PL from '../core/player.js';
+
+// آيات تُتلى في شرح بعض الخطوات — بصوت الشيخ محمد صديق المنشاوي حصراً
+const STEP_AYAH = [[/قراءة الفاتحة/, [1, 1, 7]], [/القيام للركعة الثانية/, [112, 1, 4]], [/ركعتا الطواف/, [2, 125, 125]], [/الرقيّ على الصفا|السعي بين/, [2, 158, 158]], [/الطواف سبعة|الطواف \(/, [2, 201, 201]], [/النفرة إلى مزدلفة/, [2, 199, 199]], [/المبيت بمزدلفة/, [2, 198, 198]], [/طواف الإفاضة/, [22, 29, 29]]];
+const ayahOf = (title) => STEP_AYAH.find(([re]) => re.test(title))?.[1] || null;
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ease = (k) => k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
@@ -27,6 +33,7 @@ class Engine {
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     host.prepend(this.renderer.domElement);
@@ -174,6 +181,64 @@ function skyDome(scene, top = '#7fb2e5', bottom = '#f6e7c8', r = 3000) {
   scene.add(m); return m;
 }
 
+// ---------- زخارف وتفاصيل بصرية مشتركة ----------
+// ظل تلامس ناعم تحت الأشخاص يثبّتهم على الأرض ويوضح المسافات
+let _blobTex = null;
+function blobShadow(r = .45) {
+  _blobTex = _blobTex || canvasTex(128, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2.4), new THREE.MeshBasicMaterial({ map: _blobTex, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = .012; m.renderOrder = 1; return m;
+}
+// نقش هندسي (نجمة ثمانية) لبلاط الجدران
+function zelligeTex(c1 = '#0f5b45', c2 = '#f3ead6', c3 = '#c9a227') {
+  return canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = c2; g.fillRect(0, 0, w, h);
+    const star = (cx, cy, r) => { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? r * .55 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); };
+    for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h], [w / 2, h / 2]]) { star(x, y, 70); g.fillStyle = c1; g.fill(); star(x, y, 40); g.fillStyle = c3; g.fill(); }
+    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
+    for (const [x, y] of [[w / 2, 0], [0, h / 2], [w, h / 2], [w / 2, h]]) { star(x, y, 36); g.stroke(); }
+  });
+}
+// زجاج معشّق لنافذة مقوسة
+function stainedTex() {
+  return canvasTex(128, 256, (g, w, h) => {
+    const cols = ['#f7d774', '#7fc4e8', '#e9927a', '#8fd19e', '#fff1c9'];
+    for (let y = 0; y < h; y += 32) for (let x = 0; x < w; x += 32) { g.fillStyle = cols[(x / 32 + y / 32) % cols.length]; g.fillRect(x, y, 32, 32); }
+    g.strokeStyle = '#3b2a1a'; g.lineWidth = 4;
+    for (let y = 0; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  });
+}
+function archedPane(w, h, mat) {
+  const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(-w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, Math.PI, 0, true); sh.lineTo(w / 2, 0); sh.lineTo(-w / 2, 0);
+  const geo = new THREE.ShapeGeometry(sh, 16);
+  // إحداثيات UV من الموضع
+  const pos = geo.attributes.position, uv = [];
+  for (let i = 0; i < pos.count; i++) uv.push((pos.getX(i) + w / 2) / w, pos.getY(i) / h);
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return new THREE.Mesh(geo, mat);
+}
+// شريط أقواس الأروقة (نسيج)
+function arcadeTex(stone = '#efe7d6', shade = '#8f8064') {
+  return canvasTex(512, 128, (g, w, h) => {
+    g.fillStyle = stone; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 64) {
+      g.fillStyle = shade; g.beginPath(); g.moveTo(x + 8, h); g.lineTo(x + 8, 56); g.arc(x + 32, 56, 24, Math.PI, 0); g.lineTo(x + 56, h); g.fill();
+      g.strokeStyle = '#c9a227'; g.lineWidth = 3; g.beginPath(); g.arc(x + 32, 56, 27, Math.PI, 0); g.stroke();
+    }
+    g.fillStyle = '#d9cdb2'; g.fillRect(0, 0, w, 14);
+  }, [24, 1]);
+}
+// سحب خفيفة في السماء
+function clouds(scene, n = 14, r = 1400, y = 420) {
+  const tx = canvasTex(256, 128, (g, w, h) => { for (let i = 0; i < 9; i++) { const x = 40 + Math.random() * 176, yy = 50 + Math.random() * 30, rr = 22 + Math.random() * 26; const gr = g.createRadialGradient(x, yy, 2, x, yy, rr); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
+  for (let i = 0; i < n; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, opacity: .75, depthWrite: false, fog: false }));
+    const a = Math.random() * Math.PI * 2, d = r * (.5 + Math.random() * .5);
+    sp.position.set(Math.cos(a) * d, y + Math.random() * 120, Math.sin(a) * d); sp.scale.set(420, 180, 1); scene.add(sp);
+  }
+}
+
 // ---------------------------------------------------------------------
 //  الشخص (هيكل مفصلي) ووضعيات الصلاة
 // ---------------------------------------------------------------------
@@ -208,6 +273,7 @@ function makePerson({ ihram = false, robe = 0xf4f1ea, skin = 0xc99a6e, scale = 1
     const fm = new THREE.Mesh(new THREE.BoxGeometry(.09, .05, .22), mSkin); fm.position.set(0, -.02, -.07); fm.castShadow = true; ft.add(fm);
   }
   if (ihram) { const izar = new THREE.Mesh(new THREE.CylinderGeometry(.2, .26, .55, 16, 1, true), M.std(0xffffff, { side: THREE.DoubleSide, roughness: 1 })); izar.position.y = -.22; izar.castShadow = true; hips.add(izar); J.izar = izar; }
+  root.add(blobShadow());
   root.scale.setScalar(scale);
   return { root, J, pose: null };
 }
@@ -321,6 +387,29 @@ function buildMosque(scene) {
     const w = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.4), new THREE.MeshBasicMaterial({ color: 0xfff1c9 }));
     w.position.set(x, 4.5, z); w.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(w);
   }
+  // إزار من البلاط المزخرف على الجدران
+  const zt = zelligeTex(); zt.wrapS = zt.wrapT = THREE.RepeatWrapping;
+  for (const [x, z, w, ry] of [[0, -13.78, 20, 0], [0, 13.78, 20, Math.PI], [-9.78, 0, 28, Math.PI / 2], [9.78, 0, 28, -Math.PI / 2]]) {
+    const t2 = zt.clone(); t2.needsUpdate = true; t2.repeat.set(w / 1.4, 1);
+    const dado = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.4), M.std(0xffffff, { map: t2, roughness: .45 }));
+    dado.position.set(x, .7, z); dado.rotation.y = ry; scene.add(dado);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(ry % Math.PI ? .06 : w, .08, ry % Math.PI ? w : .06), M.std(0xc9a227, { metalness: .6, roughness: .35 }));
+    trim.position.set(x, 1.44, z); scene.add(trim);
+  }
+  // نوافذ مقوسة بزجاج معشّق (بدل المستطيلات)
+  const glass = new THREE.MeshBasicMaterial({ map: stainedTex(), side: THREE.DoubleSide });
+  scene.children.filter(o => o.isMesh && o.geometry?.type === 'PlaneGeometry' && o.geometry.parameters.width === 1.2).forEach(o => { const pn = archedPane(1.3, 2.8, glass); pn.position.copy(o.position).setY(3.2); pn.rotation.copy(o.rotation); scene.remove(o); scene.add(pn); });
+  // قبة مركزية مزخرفة فوق الصف الأول
+  const domeT = canvasTex(512, 256, (g, w, h) => { g.fillStyle = '#e9dcc0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#0f5b45'; g.lineWidth = 6; for (let x = 0; x < w; x += 32) { g.beginPath(); g.moveTo(x, h); g.lineTo(w / 2, 0); g.stroke(); } g.fillStyle = '#c9a227'; for (let y = 40; y < h; y += 60) for (let x = 0; x < w; x += 32) { g.beginPath(); g.arc(x + 16, y, 5, 0, 7); g.fill(); } });
+  const dm = new THREE.Mesh(new THREE.SphereGeometry(3.6, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), M.std(0xffffff, { map: domeT, side: THREE.BackSide, roughness: .7 }));
+  dm.position.set(0, 7.98, -4); scene.add(dm);
+  const drum = new THREE.Mesh(new THREE.TorusGeometry(3.6, .12, 8, 48), M.std(0xc9a227, { metalness: .6 })); drum.rotation.x = Math.PI / 2; drum.position.set(0, 7.95, -4); scene.add(drum);
+  // رفّ مصاحف وكرسي (رحل) أمام الصف
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, .45), M.std(0x6b4423)); shelf.position.set(-6.5, .8, -13.5); shelf.castShadow = true; scene.add(shelf);
+  for (let i = 0; i < 14; i++) { const bk = new THREE.Mesh(new THREE.BoxGeometry(.16, .32, .3), M.std([0x0f5b45, 0x7a1f2b, 0x1f3a5a][i % 3])); bk.position.set(-7.85 + i * .2, 1.3, -13.45); scene.add(bk); }
+  const rehal = new THREE.Group(); rehal.position.set(-1.4, 0, -2.2); scene.add(rehal);
+  for (const sx of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(.5, .02, .36), M.std(0x8a5a2b)); w.position.set(sx * .12, .3, 0); w.rotation.z = sx * .6; rehal.add(w); }
+  const book = new THREE.Mesh(new THREE.BoxGeometry(.4, .03, .3), M.std(0x0f5b45)); book.position.set(0, .4, 0); rehal.add(book);
   const qibla = label('القبلة ↑', { size: .8 }); qibla.position.set(0, 4.4, -13.2); scene.add(qibla);
 }
 
@@ -345,6 +434,14 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   const band = canvasTex(1024, 64, (g, w, h) => { g.fillStyle = '#16120a'; g.fillRect(0, 0, w, h); g.fillStyle = '#d8b35a'; g.font = "bold 44px 'Amiri',serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; for (let i = 0; i < 3; i++) g.fillText('لا إله إلا الله محمد رسول الله', w * (i + .5) / 3, h / 2 + 2); g.fillRect(0, 2, w, 3); g.fillRect(0, h - 5, w, 3); });
   const hz = new THREE.Mesh(new THREE.BoxGeometry(W + .06, .95, D + .06), M.std(0xffffff, { map: band, metalness: .3, roughness: .5 }));
   hz.position.y = H * .72; K.add(hz);
+  // لوحات مطرّزة تحت الحزام وستارة الباب (تفاصيل الكسوة)
+  const panel = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#0b0b0d'; g.fillRect(0, 0, w, h); g.strokeStyle = '#d8b35a'; g.lineWidth = 6; g.strokeRect(20, 20, w - 40, h - 40); g.beginPath(); g.arc(w / 2, h / 2, 70, 0, 7); g.stroke(); g.fillStyle = '#d8b35a'; g.font = "bold 46px 'Amiri',serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('الله', w / 2, h / 2); });
+  for (const [x, z, ry] of [[-W / 4, -D / 2 - .04, Math.PI], [W / 4 + .5, D / 2 + .04, 0], [-W / 2 - .04, 0, -Math.PI / 2], [W / 2 + .04, 1.5, Math.PI / 2]]) {
+    const pn = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), M.std(0xffffff, { map: panel, metalness: .25, roughness: .6 }));
+    pn.position.set(x, H * .72 - 1.5, z); pn.rotation.y = ry; K.add(pn);
+  }
+  // الميزاب الذهبي فوق حجر إسماعيل
+  const mizab = new THREE.Mesh(new THREE.BoxGeometry(2.2, .25, .4), M.std(0xd4af37, { metalness: .9, roughness: .25 })); mizab.position.set(-W / 2 - 1, H - .3, 0); K.add(mizab);
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.9, 3.1, .12), M.std(0xd4af37, { metalness: .9, roughness: .25 }));
   door.position.set(W / 2 - 2.4, 2.2 + 1.55, -D / 2 - .05); K.add(door);
   const curtain = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4, .06), M.std(0x101010)); curtain.position.set(W / 2 - 2.4, 4.1, -D / 2 - .03); K.add(curtain);
@@ -368,7 +465,8 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   const mm = new THREE.Matrix4();
   for (let i = 0; i < 96; i++) { const a = i / 96 * Math.PI * 2; mm.makeTranslation(Math.cos(a) * 62, 4, Math.sin(a) * 62); cols.setMatrixAt(i, mm); }
   cols.castShadow = true; scene.add(cols);
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(78, 78, 1.4, 64, 1, true), archM); roof.position.y = 8.6; scene.add(roof);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(62.6, 62.6, 3.2, 96, 1, true), M.std(0xffffff, { map: arcadeTex(), side: THREE.DoubleSide })); roof.position.y = 7.6; scene.add(roof);
+  clouds(scene);
   const roof2 = new THREE.Mesh(new THREE.RingGeometry(62, 78, 64), M.std(0xe3dac6, { side: THREE.DoubleSide })); roof2.rotation.x = -Math.PI / 2; roof2.position.y = 9.3; scene.add(roof2);
   const outer = new THREE.Mesh(new THREE.CylinderGeometry(130, 130, 28, 64, 1, true), M.std(0xe9e1cf, { side: THREE.DoubleSide })); outer.position.y = 14; scene.add(outer);
   for (let i = 0; i < 9; i++) {
@@ -415,7 +513,7 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
 }
 
 function buildMiqat(scene) {
-  skyDome(scene, '#6ea6dc', '#f2dfba');
+  skyDome(scene, '#6ea6dc', '#f2dfba'); clouds(scene, 10, 600, 160);
   scene.fog = new THREE.Fog(0xf2dfba, 80, 500);
   lights(scene, { sun: 2, sunPos: [40, 70, 30], size: 40 });
   const g = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), M.std(0xd9c39b)); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
@@ -607,13 +705,19 @@ export async function mount(view, ctx) {
       <button class="btn" data-m="fp">دخول المشهد</button>
       <button class="btn" data-m="eyes" id="eyesBtn">منظور المصلّي</button>
     </div>
+    <div class="sim-voice" id="simVoice">
+      <label class="switch"><input type="checkbox" id="vOn"> <span>🔊 الشرح الصوتي (صوت رجل)</span></label>
+      <select id="vSel" aria-label="صوت الشرح"></select>
+      <span class="small muted" id="vNote"></span>
+    </div>
     <div class="sim-caption" id="simCap"></div>
     <div class="sim-steps" id="simSteps"></div>
     <div class="sim-ctrl sim-play">
-      <button class="btn" id="sPrev" aria-label="${esc(t('prev'))}">→</button>
-      <button class="btn primary" id="sPlay">⏸ ${esc(t('pause'))}</button>
-      <button class="btn" id="sNext" aria-label="${esc(t('next'))}">←</button>
-      <select id="sSpeed" style="width:auto"><option value=".5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option></select>
+      <button class="btn" id="sPrev">→ السابق</button>
+      <button class="btn" id="sReplay" title="إعادة حركة الخطوة">↺ إعادة</button>
+      <button class="btn" id="sPlay" title="إيقاف الحركة مؤقتاً">⏸ إيقاف الحركة</button>
+      <select id="sSpeed" style="width:auto" aria-label="سرعة الحركة"><option value=".5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option></select>
+      <button class="btn primary" id="sNext">التالي ←</button>
     </div>
   </div>
   <p class="small muted">المشاهد تمثيلية تعليمية مبسّطة؛ المقاسات والمسافات تقريبية. يعمل على الحاسوب والجوال، ويخفّض دقة العرض تلقائياً للحفاظ على السلاسة.</p>`;
@@ -632,7 +736,7 @@ export async function mount(view, ctx) {
   const jend = () => { jid = null; eng.fp.joy = { x: 0, y: 0 }; knob.style.transform = ''; };
   joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
 
-  let steps = [], si = 0, st = 0, playing = true, speed = 1, current = null, stepUpd = null;
+  let steps = [], si = 0, st = 0, playing = true, speed = 1, current = null, stepUpd = null, stepDone = false;
 
   // ----- مشهد الصلاة -----
   function loadSalah() {
@@ -674,7 +778,7 @@ export async function mount(view, ctx) {
       if (name === 'miqat') { buildMiqat(eng.scene); env.haram = null; }
       else { env.haram = buildHaram(eng.scene); eng.updaters.add(env.haram.upd); }
       eng.scene.add(me.root);
-      eng.updaters.add(dt => { if (mode === 'pose') ps.update(dt); else if (walk) { phase += dt * walk.cadence * speed; walkCycle(me, phase); } });
+      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else if (walk) { phase += dt * walk.cadence * speed; walkCycle(me, phase); } });
       eng.fp.ground = () => 0; eng.fp.bounds = name === 'miqat' ? 120 : 125; eng.fp.center = V3(name === 'miqat' ? 0 : 20, 0, name === 'miqat' ? 0 : -60); eng.fp.speed = 4; eng.fp.eye = 1.65;
       stage = name;
     };
@@ -763,7 +867,7 @@ export async function mount(view, ctx) {
       eng.clear(); cur = { name: n };
       stageBuild[n]();
       eng.scene.add(me.root); me.root.visible = !n.startsWith('map');
-      eng.updaters.add(dt => { if (mode === 'pose') ps.update(dt); else { phase += dt * 7 * speed; walkCycle(me, phase); } });
+      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else { phase += dt * 7 * speed; walkCycle(me, phase); } });
       const big = n.startsWith('map');
       eng.fp.ground = big ? (x, z) => map.H(x, z) : () => 0; eng.fp.bounds = big ? 1400 : 380; eng.fp.center = big ? V3(700, 0, 60) : V3(0, 0, 0); eng.fp.speed = big ? 60 : 4; eng.fp.eye = big ? 3 : 1.65;
     };
@@ -848,12 +952,13 @@ export async function mount(view, ctx) {
     $('#simSteps button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
   function go(i) {
-    si = (i + steps.length) % steps.length; st = 0;
+    // التنقل يدوي فقط: لا تلتف القائمة ولا تنتقل الخطوات من تلقاء نفسها
+    si = Math.max(0, Math.min(steps.length - 1, i)); st = 0; stepDone = false;
     const s = steps[si];
     s._setStage?.();
     let extra = '';
     const setExtra = (h) => { extra = h; paint(); };
-    const paint = () => { cap.innerHTML = `<b>${arNum(si + 1)}. ${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}`; };
+    const paint = () => { cap.innerHTML = `<div class="sim-count">الخطوة ${arNum(si + 1)} من ${arNum(steps.length)}</div><b>${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}${ayahOf(s.t) ? '<button class="btn sm sim-ayah" data-ayah>▶ تلاوة الآية — الشيخ محمد صديق المنشاوي</button>' : ''}<div class="sim-done" id="simDone" hidden>اكتملت حركة هذه الخطوة — ${si < steps.length - 1 ? 'اضغط «التالي» للمتابعة' : 'هذه آخر خطوة'}</div>`; };
     paint();
     eng.follow = null;
     current = s;
@@ -861,13 +966,39 @@ export async function mount(view, ctx) {
     stepUpd = typeof r === 'function' ? r : null;
     if (s.cam && (eng.mode === 'guided' || eng.mode === 'orbit')) { const [p, tg] = s.cam(); eng.flyTo(p, tg, 1.4); }
     renderSteps();
+    $('#sPrev').disabled = si === 0; $('#sNext').disabled = si === steps.length - 1;
+    narrate(s);
   }
+  // ---------- الشرح الصوتي + تلاوة الآية بصوت المنشاوي ----------
+  function narrate(s) {
+    N.stop(); PL.stop();
+    const ay = ayahOf(s.t);
+    if (!$('#vOn')?.checked) return;
+    const sayIsQuran = !!ay;
+    const text = `${s.t}. ${s.d}${s.say && !sayIsQuran ? ' ويقول: ' + s.say.replace(/×[٠-٩0-9]+/g, '') : ''}`;
+    const ok = N.speak(text, { onend: () => { if (ay && current === s) PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
+    if (!ok) { $('#vNote').textContent = 'لا يتوفر صوت عربي ذكوري في جهازك — اختر صوتاً من القائمة.'; }
+  }
+  function fillVoices() {
+    const sel = $('#vSel'); if (!sel) return;
+    if (!N.supported()) { $('#simVoice').innerHTML = '<span class="small muted">متصفحك لا يدعم الشرح الصوتي.</span>'; return; }
+    const vs = N.arabicVoices(), chosen = N.pickVoice();
+    sel.innerHTML = vs.length ? vs.map(v => `<option value="${esc(v.voiceURI)}" ${N.isFemale(v) ? 'disabled' : ''} ${chosen && chosen.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} ${N.isMale(v) ? '— صوت رجل' : N.isFemale(v) ? '— صوت امرأة (غير متاح)' : '— غير محدد'}</option>`).join('') : '<option>لا توجد أصوات عربية في الجهاز</option>';
+    if (!chosen && vs.length) sel.insertAdjacentHTML('afterbegin', '<option value="" selected>— اختر صوتاً ذكورياً —</option>');
+    $('#vNote').textContent = chosen ? '' : vs.length ? 'لم يُعرف صوت ذكوري تلقائياً؛ اختر صوت رجل من القائمة.' : 'ثبّت صوتاً عربياً ذكورياً في إعدادات النظام (مثل «Maged» أو «Hamed»).';
+  }
+  cap.addEventListener('click', (e) => { if (!e.target.closest('[data-ayah]') || !current) return; const ay = ayahOf(current.t); if (ay) { N.stop(); PL.playRange(ay[0], ay[1], ay[2], { reciter: 'minshawi' }); } });
+  N.onVoices(fillVoices);
+  $('#vSel')?.addEventListener('change', (e) => { if (e.target.value) store.set('narratorVoice', e.target.value); $('#vNote').textContent = ''; if ($('#vOn').checked && current) narrate(current); });
+  $('#vOn')?.addEventListener('change', (e) => { store.set('narratorOn', e.target.checked); if (e.target.checked && current) narrate(current); else N.stop(); });
+  if ($('#vOn')) $('#vOn').checked = !!store.get('narratorOn');
   const tickSteps = (dt) => {
     if (!current) return;
-    if (playing) st += dt * speed;
+    if (playing && !stepDone) st = Math.min(current.dur, st + dt * speed);
     const k = Math.min(1, st / current.dur);
     stepUpd?.(st, k);
-    if (playing && st >= current.dur) go(si + 1);
+    // عند اكتمال حركة الخطوة يبقى المشهد عند آخر وضع وينتظر ضغط المستخدم
+    if (!stepDone && st >= current.dur) { stepDone = true; const d = $('#simDone'); if (d) d.hidden = false; }
   };
   // نحافظ على مُحدِّث الخطوات حتى بعد إعادة بناء المحطات
   const origClear = eng.clear.bind(eng);
@@ -893,7 +1024,15 @@ export async function mount(view, ctx) {
   $$('#simModes [data-m]').forEach(b => b.onclick = () => setMode(b.dataset.m));
   $('#sPrev').onclick = () => go(si - 1);
   $('#sNext').onclick = () => go(si + 1);
-  $('#sPlay').onclick = (e) => { playing = !playing; e.currentTarget.textContent = playing ? `⏸ ${t('pause')}` : `▶ ${t('play')}`; };
+  $('#sPlay').onclick = (e) => { playing = !playing; e.currentTarget.textContent = playing ? '⏸ إيقاف الحركة' : '▶ متابعة الحركة'; };
+  $('#sReplay').onclick = () => go(si);
+  // لوحة المفاتيح: الأسهم للتنقل بين الخطوات (عدا وضع دخول المشهد حيث تُستخدم للحركة)
+  const onKey = (e) => {
+    if (eng.mode === 'fp' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+    if (e.key === 'ArrowLeft' || e.key === 'PageDown') { e.preventDefault(); go(si + 1); }
+    if (e.key === 'ArrowRight' || e.key === 'PageUp') { e.preventDefault(); go(si - 1); }
+  };
+  document.addEventListener('keydown', onKey);
   // عند الدخول إلى المشهد نُمرّر الصفحة ليظهر المشهد كاملاً
   $('#simModes [data-m="fp"]').addEventListener('click', () => host.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   $('#sSpeed').onchange = (e) => { speed = +e.target.value; };
@@ -902,5 +1041,5 @@ export async function mount(view, ctx) {
   load(scene0);
   // واجهة للاختبار الآلي
   window.__sim = { eng, go: (i) => go(i), load, setMode, stop: () => { playing = false; } };
-  return () => { document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
+  return () => { N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
 }

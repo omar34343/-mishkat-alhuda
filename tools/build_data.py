@@ -53,6 +53,16 @@ def load_text(name):
         out[v['chapter'] - 1].append(v['text'])
     return out
 uth = load_text('ara-quranuthmanihaf')
+# إصلاح: في المصدر تنفصل ألف تنوين الفتح (والألف المقصورة) عن كلمتها بمسافة («فِرَٰشࣰ ا»)؛ نعيد وصلها
+import re as _re
+_LONE = _re.compile('[اى][\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08F0-\u08FF]*')
+def _join(a):
+    res = []
+    for t in a.split(' '):
+        if res and _LONE.fullmatch(t): res[-1] += t
+        elif t: res.append(t)
+    return ' '.join(res)
+uth = [[_join(a) for a in s] for s in uth]
 simple = load_text('ara-quransimple')
 # صفحة/جزء/حزب لكل آية: [page, juz]
 pj = [[[v['page'], v['juz']] for v in c['verses']] for c in info['chapters']]

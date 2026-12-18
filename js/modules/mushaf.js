@@ -7,6 +7,7 @@ import { CONFIG } from '../config.js';
 import { Q, $, $$, esc, arNum, store, clamp, remote, modal, copy, toast, local } from '../core/util.js';
 import { t, langInfo, LANGS } from '../core/i18n.js';
 import * as P from '../core/player.js';
+import { SR, createReciter, tick } from '../core/recite.js';
 
 // التفاسير العربية المتاحة (spa5k/tafsir_api) — الميسر محلي للعمل دون اتصال
 const TAFASIR = [
@@ -56,7 +57,8 @@ export async function mount(view, ctx) {
   // معامل التوجيه: p123 أو 2:255
   if (ctx.arg) {
     const m1 = ctx.arg.match(/^p(\d+)$/), m2 = ctx.arg.match(/^(\d+):(\d+)$/);
-    if (m1) page = clamp(+m1[1], 1, 604);
+    if (ctx.arg === 'recite') { page = store.get('lastPage', 1); }
+    else if (m1) page = clamp(+m1[1], 1, 604);
     else if (m2) { const s = +m2[1], a = +m2[2]; page = pj[s - 1]?.[a - 1]?.[0] || 1; sel = { s, a }; }
   }
 
@@ -68,6 +70,8 @@ export async function mount(view, ctx) {
       <b id="mSurahName"></b><small id="mInfo"></small><span class="mb-caret">▾</span></button>
     <button class="mb-btn" id="tNext" aria-label="${esc(t('next'))}" title="${esc(t('next'))}">←</button>
     <span class="spacer"></span>
+    <button class="mb-btn" id="mRecite" title="التسميع داخل المصحف" aria-label="التسميع داخل المصحف" aria-pressed="false">🎙</button>
+    <button class="mb-btn" id="mFull" title="المصحف الكامل على الشاشة" aria-label="المصحف الكامل على الشاشة" aria-pressed="false">⛶</button>
     <button class="mb-btn primary" id="mPlayPage" title="تشغيل الصفحة" aria-label="تشغيل الصفحة">▶</button>
     <button class="mb-btn" id="mMore" aria-expanded="false" aria-haspopup="true" title="${esc(t('more'))}" aria-label="${esc(t('more'))}">⋯</button>
     <div class="mb-pop" id="popGoto" hidden>
@@ -97,6 +101,17 @@ export async function mount(view, ctx) {
       <p class="small muted mhint">اسحب لتقليب الصفحة كالمصحف الورقي، واضغط أي كلمة لعرض تفسير آيتها.</p>
     </div>
     <aside class="side-panel card" id="side"></aside>
+  </div>
+  <div class="rc-bar" id="rcBar" hidden>
+    <div class="rc-stats"><span class="rc-time" id="rcTime"><i class="rc-dot"></i>٠٠:٠٠</span><span class="rc-err" id="rcErrs">الأخطاء ٠</span><span class="small muted" id="rcState"></span></div>
+    <div class="rc-ctrl">
+      <button class="rc-btn" id="rcMistakes" title="قائمة الأخطاء">أخطاء</button>
+      <button class="rc-btn" id="rcPeek" title="إظهار/إخفاء النص" aria-pressed="false">👁</button>
+      <button class="rc-btn" id="rcBack" title="رجوع آية">›</button>
+      <button class="rc-btn" id="rcFwd" title="تقدّم آية">‹</button>
+      <button class="rc-mic" id="rcMic" aria-label="ابدأ التسميع"><span></span></button>
+      <button class="rc-btn" id="rcExit" title="إنهاء التسميع">✕</button>
+    </div>
   </div>`;
 
   const spread = $('#spread', view);
@@ -187,12 +202,15 @@ export async function mount(view, ctx) {
     const nums = st.single ? [page] : (page % 2 ? [page, page + 1] : [page - 1, page]).filter(n => n >= 1 && n <= 604);
     const ok = (await Promise.all(nums.map(build))).every(Boolean);
     if (token !== rendering) return;
+    // جلب مسبق لتوقيتات سور الصفحة للقارئ المعتمد على التوقيت
+    meta.surahs.filter(x => nums.some(n => x.page <= n && (meta.surahs[x.n]?.page ?? 605) >= n)).slice(0, 4).forEach(x => P.prefetchTiming(x.n));
     const old = spread.cloneNode(true);
     spread.classList.toggle('single', st.single);
     spread.innerHTML = '';
     nums.forEach((n, i) => spread.appendChild((ok ? pageEl : fallbackEl)(n, st.single ? 'single' : (i === 0 ? 'right' : 'left'))));
     requestAnimationFrame(() => $$('.mpage', spread).forEach(fit));
     if (dir) flipAnim(old, dir);
+    if (rc.on && rc.spans.length && !rc.spans[0].sp.isConnected) { const was = rc.rec?.listening; setupRecitePage(null); if (was) startMic(); }
     mark();
     const n0 = nums[0];
     const fk = pages[n0 - 1].l.flatMap(l => l[1]).find(w => w[0] === 0);
@@ -246,21 +264,32 @@ export async function mount(view, ctx) {
   const goto = (p) => { page = clamp(p, 1, 604); render(0); };
 
   // ---------- التحديد والتظليل ----------
+  // الآيات الملوّنة بالأخضر (يحفظها المستخدم) — النقر عليها يعرض التفسير وسبب النزول والقراءة
+  let green = new Set(store.get('greenAyat', []));
+  const saveGreen = () => store.set('greenAyat', [...green]);
   function mark() {
     $$('.w', spread).forEach(w => {
       w.classList.toggle('sel', !!sel && w.dataset.k === `${sel.s}:${sel.a}`);
       w.classList.toggle('play', !!playing && w.dataset.k === `${playing.s}:${playing.a}`);
+      w.classList.toggle('green', green.has(w.dataset.k));
     });
+    if (rc.on) paintRecite();
   }
   spread.addEventListener('click', e => {
     const w = e.target.closest('.w');
     if (!w) return;
+    if (rc.on && !rc.peek) return; // أثناء التسميع لا تُكشف الآية بالنقر
     const [s, a] = w.dataset.k.split(':').map(Number);
     sel = { s, a };
+    P.prefetchTiming(s); // تجهيز توقيت الآيات للقرافي قبل الضغط على التشغيل
     mark();
     if (!st.side) { st.side = true; saveSt(); syncMenu(); }
-    renderSide();
+    renderSide(); openSheet();
   });
+  // على الشاشات الصغيرة تظهر اللوحة ورقةً سفلية فوق المصحف
+  const sheetMode = () => matchMedia('(max-width: 1200px)').matches;
+  function openSheet() { const sd = $('#side', view); if (sheetMode()) { sd.classList.add('open'); document.body.classList.add('sheet-open'); } }
+  function closeSheet() { $('#side', view)?.classList.remove('open'); document.body.classList.remove('sheet-open'); }
   spread.addEventListener('mouseover', e => {
     const w = e.target.closest('.w'); $$('.w.hl', spread).forEach(x => x.classList.remove('hl'));
     if (w) $$(`.w[data-k="${w.dataset.k}"]`, spread).forEach(x => x.classList.add('hl'));
@@ -277,15 +306,20 @@ export async function mount(view, ctx) {
     }
     const { s, a } = sel;
     const sur = meta.surahs[s - 1];
-    const tabs = [['tafsir', t('tafsir')], ['tr', t('translation')], ['asbab', t('asbab')], ['tafTr', 'ترجمة التفسير'], ['listen', t('reciter')]];
+    const tabs = [['tafsir', t('tafsir')], ['asbab', 'سبب النزول'], ['listen', 'القراءة'], ['tr', t('translation')], ['tafTr', 'ترجمة التفسير']];
+    const isG = green.has(`${s}:${a}`);
     side.innerHTML = `
+      <div class="sheet-grip" aria-hidden="true"></div>
       <div class="row"><b>${esc(sur.ar)} : ${arNum(a)}</b><span class="spacer"></span>
-        <button class="btn sm" id="sPrevA">‹</button><button class="btn sm" id="sNextA">›</button></div>
+        <button class="btn sm" id="sPrevA" aria-label="الآية السابقة">‹</button><button class="btn sm" id="sNextA" aria-label="الآية التالية">›</button>
+        <button class="btn sm ghost sheet-x" id="sClose" aria-label="إغلاق">✕</button></div>
       <div class="ayah-box" style="margin:8px 0">${esc(uth[s - 1][a - 1])} ﴿${arNum(a)}﴾</div>
       <div class="row" style="margin-bottom:8px">
         <button class="btn sm primary" id="sPlay">▶ ${esc(t('play'))}</button>
         <button class="btn sm" id="sCopy">نسخ</button><button class="btn sm" id="sCard">بطاقة</button>
-        <button class="btn sm" id="sBm">☆ علامة</button></div>
+        <button class="btn sm" id="sBm">☆ علامة</button>
+        <button class="btn sm ${isG ? 'on-green' : ''}" id="sGreen" aria-pressed="${isG}">${isG ? '✓ ملوّنة بالأخضر' : '🟩 تلوين بالأخضر'}</button></div>
+      <div class="row small" id="sGreenRange" style="margin-bottom:8px"><span class="muted">تلوين مقطع: من هذه الآية إلى آية</span><input type="number" id="sGTo" min="${a}" max="${sur.ayahs}" value="${Math.min(sur.ayahs, a + 4)}" style="width:80px"><button class="btn sm" id="sGGo">لوّن المقطع</button><button class="btn sm ghost" id="sGClr">إزالة تلوين السورة</button></div>
       <div class="tabs">${tabs.map(([id, n]) => `<button data-tab="${id}" class="${st.tab === id ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
       <div id="sBody"></div>`;
     $$('[data-tab]', side).forEach(b => b.onclick = () => { st.tab = b.dataset.tab; saveSt(); renderSide(); });
@@ -294,6 +328,10 @@ export async function mount(view, ctx) {
     $('#sPlay', side).onclick = () => P.playRange(s, a, a);
     $('#sCopy', side).onclick = () => copy(`${uth[s - 1][a - 1]} ﴿${a}﴾ [${sur.ar}: ${a}]`);
     $('#sCard', side).onclick = () => import('./hadith.js').then(m => m.shareCard({ text: `${uth[s - 1][a - 1]} ﴿${arNum(a)}﴾`, src: `سورة ${sur.ar} — آية ${arNum(a)}`, quran: true }));
+    $('#sClose', side).onclick = closeSheet;
+    $('#sGreen', side).onclick = () => { const k = `${s}:${a}`; green.has(k) ? green.delete(k) : green.add(k); saveGreen(); mark(); renderSide(); };
+    $('#sGGo', side).onclick = () => { const to = clamp(+$('#sGTo', side).value || a, a, sur.ayahs); for (let x = a; x <= to; x++) green.add(`${s}:${x}`); saveGreen(); mark(); renderSide(); toast(`لُوّنت الآيات ${arNum(a)}–${arNum(to)}`); };
+    $('#sGClr', side).onclick = () => { [...green].filter(k => k.startsWith(s + ':')).forEach(k => green.delete(k)); saveGreen(); mark(); renderSide(); };
     $('#sBm', side).onclick = () => { const bm = store.get('bookmarks', []); bm.unshift({ s, a, page, at: Date.now() }); store.set('bookmarks', bm.slice(0, 100)); toast('حُفظت العلامة'); };
     const body = $('#sBody', side);
     body.innerHTML = `<div class="empty"><span class="spinner"></span></div>`;
@@ -316,6 +354,16 @@ export async function mount(view, ctx) {
         const tr = await Q.translation(ed.id, s);
         const el = $('#trTxt', body); el.dir = ed.dir === 'rtl' ? 'rtl' : 'ltr'; el.textContent = tr[a - 1] || '';
       } else if (st.tab === 'asbab') {
+        // أولاً: «أسباب نزول القرآن» للواحدي بالعربية (نص OpenITI) — ثم الترجمة الإنجليزية إن لم يرد شيء
+        const AR = await local('quran/asbab-ar.json').catch(() => ({}));
+        let ar = AR[`${s}:${a}`];
+        if (!ar) { const e = Object.entries(AR).find(([k, v]) => { const [ss, aa] = k.split(':').map(Number); return ss === s && aa <= a && v.to >= a; }); ar = e?.[1]; }
+        if (ar) {
+          body.innerHTML = `<p class="small muted">من كتاب «أسباب نزول القرآن» للإمام الواحدي (ت ٤٦٨هـ). قد تتعدد الروايات في سبب النزول الواحد وتتفاوت صحة أسانيدها.</p>
+            <div class="asbab-h quran">﴿${esc(ar.h.replace(/\s*\.{3}.*$/, ' …'))}﴾</div>
+            <div class="tafsir-text asbab-t">${ar.t.split('\n').map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
+          return;
+        }
         const txt = await Q.tafsir(ASBAB, s, a).catch(() => '');
         const gt = (tl) => `https://translate.google.com/?sl=en&tl=${tl}&op=translate&text=${encodeURIComponent(txt.slice(0, 4500))}`;
         body.innerHTML = txt ? `<p class="small muted">من «أسباب النزول» للإمام الواحدي (ت 468هـ) — النص المتاح مترجَم بالإنجليزية.</p>
@@ -323,7 +371,7 @@ export async function mount(view, ctx) {
           <div class="row" style="margin-top:10px"><span class="small muted">ترجمة فورية:</span>
           ${LANGS.filter(l => l.code !== 'en').slice(0, 8).map(l => `<a class="chip" target="_blank" rel="noopener" href="${gt(l.code)}">${esc(l.name)}</a>`).join('')}</div>
           <p class="small muted">الترجمة الآلية للاستئناس فقط.</p>`
-          : `<p class="muted">لم يرد سبب نزول مسند لهذه الآية في كتاب الواحدي. راجع التفاسير بالمأثور (الطبري، ابن كثير) في تبويب التفسير.</p>`;
+          : `<p class="muted">لم يذكر الواحدي سبب نزول لهذه الآية — وأكثر آيات القرآن نزلت ابتداءً دون سبب خاص. راجع التفاسير بالمأثور (الطبري، ابن كثير) في تبويب التفسير.</p>`;
       } else if (st.tab === 'tafTr') {
         body.innerHTML = `<select id="ttSel">${TAFSIR_TR.map(([id, n]) => `<option value="${id}" ${id === st.tafTr ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><div class="tafsir-text" id="ttTxt" style="margin-top:10px"></div>`;
         $('#ttSel', body).onchange = e => { st.tafTr = e.target.value; saveSt(); renderSide(); };
@@ -387,6 +435,113 @@ export async function mount(view, ctx) {
   };
   document.addEventListener('mishkat:ayah', onAyah);
 
+
+  // =================================================================
+  //  التسميع داخل المصحف: تُخفى كلمات الصفحة وتظهر كلمةً كلمة مع تلاوتك
+  // =================================================================
+  const rc = { on: false, peek: false, rec: null, spans: [], words: [], marks: [], ptr: 0, errs: 0, errList: [], t0: 0, timer: null, from: null };
+  // كلمات الصفحة المعروضة بالترتيب، بدءاً من آية البداية، مربوطة بنص الآية العثماني
+  function pageWords(from) {
+    const spans = $$('.mpage .w:not(.end)', spread);
+    const byK = new Map(); spans.forEach(sp => { const k = sp.dataset.k; if (!byK.has(k)) byK.set(k, []); byK.get(k).push(sp); });
+    const out = []; let started = !from;
+    for (const [k, list] of byK) {
+      const [s, a] = k.split(':').map(Number);
+      if (!started) { if (s === from.s && a === from.a) started = true; else { list.forEach(x => x.classList.add('rc-before')); continue; } }
+      const ws = uth[s - 1][a - 1].split(' ');
+      // في آيات السجدة يزيد الخط رمز السجدة؛ يُربط أول n من المقاطع بالكلمات والباقي يُكشف تلقائياً
+      list.forEach((sp, i) => { if (i < ws.length) out.push({ sp, w: ws[i], k }); else sp.classList.add('rc-free'); });
+    }
+    return out;
+  }
+  function paintRecite() {
+    rc.spans.forEach((x, i) => {
+      const m = rc.marks[i];
+      x.sp.classList.toggle('rc-hide', !rc.peek && m === undefined);
+      x.sp.classList.toggle('rc-ok', m === 1);
+      x.sp.classList.toggle('rc-bad', m === -1);
+      x.sp.classList.toggle('rc-cur', rc.rec?.listening && i === rc.ptr);
+    });
+    $('#rcErrs', view).textContent = `الأخطاء ${arNum(rc.errs)}`;
+    $('#rcErrs', view).classList.toggle('bad', rc.errs > 0);
+  }
+  function setupRecitePage(from) {
+    $$('.mpage .w', spread).forEach(x => x.classList.remove('rc-before', 'rc-free', 'rc-ok', 'rc-bad', 'rc-hide', 'rc-cur'));
+    rc.spans = pageWords(from); rc.words = rc.spans.map(x => x.w); rc.marks = []; rc.ptr = 0;
+    rc.rec?.stop();
+    rc.rec = createReciter(rc.words, {
+      onNewError: (i) => { rc.errs++; rc.errList.push({ k: rc.spans[i].k, w: rc.spans[i].w, page }); tick(); },
+      onUpdate: ({ marks, ptr }) => { rc.marks = marks; rc.ptr = ptr; paintRecite(); },
+      onDone: () => {
+        paintRecite();
+        if (page < 604) { $('#rcState', view).textContent = 'أحسنت — الصفحة التالية…'; setTimeout(async () => { page = st.single ? page + 1 : (page % 2 ? page + 2 : page + 1); await render(1); setupRecitePage(null); startMic(); }, 900); }
+        else stopMic('ختمت المصحف — تقبّل الله');
+      },
+      onState: (on, msg) => { if (msg) $('#rcState', view).textContent = msg; if (!on) $('#rcMic', view).classList.remove('rec'); },
+    });
+    paintRecite();
+  }
+  function startMic() {
+    if (!SR) { toast('متصفحك لا يدعم التعرّف على الكلام؛ استخدم Chrome أو Edge.'); return; }
+    if (!rc.rec) setupRecitePage(rc.from);
+    rc.rec.start(); $('#rcMic', view).classList.add('rec');
+    if (!rc.timer) { rc.t0 = rc.t0 || Date.now(); rc.timer = setInterval(() => { const sec = Math.floor((Date.now() - rc.t0) / 1000); $('#rcTime', view).lastChild.textContent = `${arNum(String(Math.floor(sec / 60)).padStart(2, '0'))}:${arNum(String(sec % 60).padStart(2, '0'))}`; }, 500); }
+  }
+  function stopMic(msg) { rc.rec?.stop(); $('#rcMic', view).classList.remove('rec'); clearInterval(rc.timer); rc.timer = null; if (msg) $('#rcState', view).textContent = msg; }
+  function enterRecite() {
+    rc.on = true; rc.peek = false; rc.errs = 0; rc.errList = []; rc.t0 = 0;
+    rc.from = sel ? { ...sel } : null;
+    closeSheet();
+    document.body.classList.add('reciting');
+    $('#rcBar', view).hidden = false; $('#mRecite', view).setAttribute('aria-pressed', 'true');
+    $('#rcState', view).textContent = rc.from ? `ابدأ من ${meta.surahs[rc.from.s - 1].ar} ${arNum(rc.from.a)} — اضغط الميكروفون` : 'ابدأ من أول الصفحة — اضغط الميكروفون';
+    setupRecitePage(rc.from);
+  }
+  function exitRecite() {
+    stopMic(); rc.on = false; rc.rec = null;
+    document.body.classList.remove('reciting');
+    $('#rcBar', view).hidden = true; $('#mRecite', view).setAttribute('aria-pressed', 'false');
+    $$('.mpage .w', spread).forEach(x => x.classList.remove('rc-before', 'rc-free', 'rc-ok', 'rc-bad', 'rc-hide', 'rc-cur'));
+    if (rc.errList.length) showMistakes();
+  }
+  function showMistakes() {
+    const list = rc.errList;
+    const m = modal('أخطاء التسميع', list.length ? `<p>عدد الأخطاء: <b>${arNum(list.length)}</b></p><ol class="rc-mlist">${list.map(e => { const [s, a] = e.k.split(':'); return `<li><span class="quran">${esc(e.w)}</span> — ${esc(meta.surahs[s - 1].ar)} ${arNum(+a)} <button class="btn sm ghost" data-go="${e.k}">اذهب</button></li>`; }).join('')}</ol>` : '<p>لا أخطاء حتى الآن — بارك الله فيك.</p>');
+    m.body.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (!b) return; const [s, a] = b.dataset.go.split(':').map(Number); m.close(); sel = { s, a }; goto(pj[s - 1][a - 1][0]); renderSide(); });
+  }
+  $('#mRecite', view).onclick = () => rc.on ? exitRecite() : enterRecite();
+  $('#rcExit', view).onclick = exitRecite;
+  $('#rcMic', view).onclick = () => rc.rec?.listening ? stopMic('متوقف — اضغط للمتابعة') : startMic();
+  $('#rcPeek', view).onclick = (e) => { rc.peek = !rc.peek; e.currentTarget.setAttribute('aria-pressed', String(rc.peek)); paintRecite(); };
+  $('#rcMistakes', view).onclick = showMistakes;
+  // تقدّم/رجوع آية: يُعاد ضبط نقطة البداية
+  const shiftAyah = (d) => {
+    const ks = [...new Set(rc.spans.map(x => x.k))];
+    const curK = rc.spans[Math.min(rc.ptr, rc.spans.length - 1)]?.k || ks[0];
+    let [s, a] = (curK || '1:1').split(':').map(Number);
+    a += d; if (a < 1 && s > 1) { s--; a = meta.surahs[s - 1].ayahs; } if (a > meta.surahs[s - 1].ayahs && s < 114) { s++; a = 1; }
+    const np = pj[s - 1][a - 1][0];
+    const wasOn = rc.rec?.listening;
+    rc.from = { s, a };
+    const after = () => { setupRecitePage(rc.from); if (wasOn) startMic(); };
+    if (!visible(np)) { page = np; render(0).then(after); } else after();
+  };
+  $('#rcFwd', view).onclick = () => shiftAyah(1);
+  $('#rcBack', view).onclick = () => shiftAyah(-1);
+
+  // =================================================================
+  //  المصحف الكامل على الشاشة
+  // =================================================================
+  function setFull(on) {
+    st.full = on; saveSt();
+    document.body.classList.toggle('mushaf-full', on);
+    $('#mFull', view).setAttribute('aria-pressed', String(on));
+    if (on) { st.single = innerWidth < 1100 ? true : st.single; syncMenu(); try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); } catch {} }
+    else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    render(0);
+  }
+  $('#mFull', view).onclick = () => setFull(!document.body.classList.contains('mushaf-full'));
+
   // ---------- عناصر التحكم ----------
   // ---------- الشريط: قوائم منبثقة للتنقل والخيارات ----------
   const pops = { mGoto: $('#popGoto', view), mMore: $('#popMore', view) };
@@ -441,5 +596,7 @@ export async function mount(view, ctx) {
 
   await render(0);
   renderSide();
-  return () => { document.removeEventListener('click', onDocClick); document.removeEventListener('keydown', onKey); document.removeEventListener('mishkat:ayah', onAyah); removeEventListener('resize', onResize); };
+  if (st.full) setFull(true);
+  if (ctx.arg === 'recite' && SR) enterRecite();
+  return () => { rc.rec?.stop(); clearInterval(rc.timer); document.body.classList.remove('mushaf-full', 'reciting', 'sheet-open'); document.removeEventListener('click', onDocClick); document.removeEventListener('keydown', onKey); document.removeEventListener('mishkat:ayah', onAyah); removeEventListener('resize', onResize); };
 }

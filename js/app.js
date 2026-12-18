@@ -4,26 +4,37 @@
 import { CONFIG } from './config.js';
 import { LANGS, t, setLang, lang, langInfo } from './core/i18n.js';
 import { store, $, $$, esc, Q, hijri, greg, toast, arNum } from './core/util.js';
+import { PROPHETIC, QURANIC } from './data/duas.js';
 
 // ---------- الأقسام ----------
 export const ROUTES = [
   { id: 'home',    ic: '⌂', group: 0 },
-  { id: 'mushaf',  ic: '۞', group: 1 },
-  { id: 'test',    ic: '◉', group: 1 },
-  { id: 'khatma',  ic: '▦', group: 1 },
-  { id: 'mutun',   ic: '✎', group: 1 },
-  { id: 'salah',   ic: '۩', group: 2 },
-  { id: 'hajj',    ic: '◈', group: 2 },
-  { id: 'sim3d',   ic: '⬢', group: 2 },
-  { id: 'times',   ic: '◷', group: 2 },
-  { id: 'qibla',   ic: '➶', group: 2 },
-  { id: 'azkar',   ic: '✿', group: 3 },
-  { id: 'search',  ic: '⌕', group: 3, label: 'searchAll' },
-  { id: 'hadith',  ic: '❝', group: 3, hidden: true }, // الأربعون النووية — يُفتح من صفحة البحث
-  { id: 'fatwa',   ic: '؟', group: 3 },
-  { id: 'zakat',   ic: '٪', group: 3 },
+  { id: 'mushaf',  ic: '۞', group: 1, c: '#0f7b5f' },
+  { id: 'khatma',  ic: '▦', group: 1, c: '#2e7d32' },
+  { id: 'qmap',    ic: '⊛', group: 1, c: '#00838f' },
+  { id: 'test',    ic: '◉', group: 2, c: '#6a4fc6' },
+  { id: 'mutun',   ic: '✎', group: 2, c: '#8e5b2b' },
+  { id: 'tajweed', ic: '◐', group: 2, c: '#c2185b' },
+  { id: 'salah',   ic: '۩', group: 3, c: '#1565c0' },
+  { id: 'hajj',    ic: '◈', group: 3, c: '#5d4037' },
+  { id: 'sim3d',   ic: '⬢', group: 3, c: '#37474f' },
+  { id: 'times',   ic: '◷', group: 3, c: '#ef6c00' },
+  { id: 'qibla',   ic: '➶', group: 3, c: '#00695c' },
+  { id: 'azkar',   ic: '✿', group: 4, c: '#d4a017' },
+  { id: 'tasbih',  ic: '◌', group: 4, c: '#7b1fa2' },
+  { id: 'zad',     ic: '✓', group: 4, c: '#388e3c' },
+  { id: 'search',  ic: '⌕', group: 5, label: 'searchAll', c: '#455a64' },
+  { id: 'hadith',  ic: '❝', group: 5, hidden: true }, // الأربعون النووية — يُفتح من صفحة البحث
+  { id: 'fatwa',   ic: '؟', group: 5, c: '#3949ab' },
+  { id: 'zakat',   ic: '٪', group: 5, c: '#a1887f' },
+  { id: 'mirath',  ic: '⚖', group: 5, c: '#6d4c41' },
+  { id: 'atlas',   ic: '⌖', group: 6, c: '#b71c1c' },
+  { id: 'ayyam',   ic: '☾', group: 6, c: '#283593' },
 ];
-const GROUPS = { ar: ['', 'القرآن الكريم', 'العبادات', 'العلم والذكر'], en: ['', 'Quran', 'Worship', 'Knowledge & Dhikr'] };
+const GROUPS = {
+  ar: ['', 'القرآن الكريم', 'الحفظ والتعلّم', 'العبادات', 'الذكر واليوم', 'العلم والأدوات', 'التاريخ'],
+  en: ['', 'Quran', 'Memorize & Learn', 'Worship', 'Dhikr & Day', 'Knowledge & Tools', 'History'],
+};
 
 // ---------- الخطوط ----------
 export const UI_FONTS = [
@@ -84,14 +95,25 @@ function renderNav() {
     if (r.hidden) continue;
     if (r.group !== last && g[r.group]) html += `<div class="group">${esc(g[r.group])}</div>`;
     last = r.group;
-    html += `<a href="#${r.id}" data-route="${r.id}"><span class="ic">${r.ic}</span><span>${esc(t(r.label || r.id))}</span></a>`;
+    html += `<a href="#${r.id}" data-route="${r.id}" style="--c:${r.c || 'var(--primary)'}"><span class="ic">${r.ic}</span><span>${esc(t(r.label || r.id))}</span></a>`;
   }
   $('#sidenav').innerHTML = html;
+  renderBottomNav();
   markNav();
+}
+// شريط سفلي للهاتف: أكثر الأقسام استعمالاً + زر القائمة الكاملة
+function renderBottomNav() {
+  let bn = $('#bottomNav');
+  if (!bn) { bn = document.createElement('nav'); bn.id = 'bottomNav'; bn.className = 'bottom-nav'; bn.setAttribute('aria-label', 'تنقل سريع'); document.body.appendChild(bn); }
+  const ar = lang() === 'ar';
+  const items = [['home', '⌂', 'الرئيسية'], ['mushaf', '۞', 'المصحف'], ['test', '◉', 'الاختبار'], ['azkar', '✿', 'الأذكار']];
+  bn.innerHTML = items.map(([id, ic, short]) => `<a href="#${id}" data-route="${id}"><span>${ic}</span><small>${esc(ar ? short : t(id))}</small></a>`).join('')
+    + `<button type="button" id="bnMenu"><span>☰</span><small>${lang() === 'ar' ? 'الأقسام' : 'Menu'}</small></button>`;
+  $('#bnMenu').onclick = (e) => { e.stopPropagation(); toggleNav(); };
 }
 function markNav() {
   const cur = currentRoute().id, id = cur === 'hadith' ? 'search' : cur;
-  $$('#sidenav a').forEach(a => a.classList.toggle('on', a.dataset.route === id));
+  $$('#sidenav a, #bottomNav a').forEach(a => a.classList.toggle('on', a.dataset.route === id));
 }
 
 // ---------- لوحة الإعدادات ----------
@@ -133,9 +155,19 @@ function commit(rerender = false) {
   saveSettings(); applySettings();
   if (rerender) { renderNav(); renderSettings(); route(); updateDate(); }
 }
+// القوائم الجانبية متنافية: فتح أيّها يغلق الأخرى (لا تُفتح القائمة اليمنى والإعدادات معاً أبداً)
+function closeNav() { document.body.classList.remove('nav-open'); $('#menuBtn')?.setAttribute('aria-expanded', 'false'); }
+function closeSettings() { const s = $('#settings'); if (!s?.classList.contains('open')) return; s.classList.remove('open'); s.setAttribute('aria-hidden', 'true'); document.body.classList.remove('settings-open'); }
+function toggleNav() {
+  const open = !document.body.classList.contains('nav-open');
+  if (open) closeSettings();
+  document.body.classList.toggle('nav-open', open);
+  $('#menuBtn').setAttribute('aria-expanded', String(open));
+}
 function toggleSettings() {
   const s = $('#settings'), open = !s.classList.contains('open');
-  if (open) renderSettings();
+  if (open) { closeNav(); renderSettings(); }
+  document.body.classList.toggle('settings-open', open);
   s.classList.toggle('open', open);
   s.setAttribute('aria-hidden', String(!open));
 }
@@ -153,7 +185,7 @@ async function route() {
   if (typeof cleanup === 'function') { try { cleanup(); } catch {} }
   cleanup = null;
   const view = $('#view');
-  document.body.classList.remove('nav-open');
+  closeNav(); closeSettings();
   markNav();
   document.title = `${t(id === 'home' ? 'appName' : (ROUTES.find(r => r.id === id)?.label || id))} | ${t('appName')}`;
   view.innerHTML = `<div class="empty"><span class="spinner"></span><p>${esc(t('loading'))}</p></div>`;
@@ -172,57 +204,80 @@ async function route() {
 }
 
 // ---------- الصفحة الرئيسية + الدعاء المتغير ----------
-// أدعية قرآنية مأثورة: [سورة، من آية، إلى آية]
-const DUAS = [
-  [1, 6, 7], [2, 127, 128], [2, 201, 201], [2, 250, 250], [2, 286, 286], [3, 8, 9], [3, 16, 16], [3, 53, 53],
-  [3, 147, 147], [3, 193, 194], [7, 23, 23], [7, 126, 126], [10, 85, 86], [14, 40, 41], [17, 24, 24], [17, 80, 80],
-  [18, 10, 10], [20, 25, 28], [20, 114, 114], [21, 83, 83], [21, 87, 87], [21, 89, 89], [23, 29, 29], [23, 97, 98],
-  [23, 109, 109], [23, 118, 118], [25, 65, 66], [25, 74, 74], [26, 83, 85], [27, 19, 19], [28, 16, 16], [28, 24, 24],
-  [40, 7, 8], [46, 15, 15], [59, 10, 10], [60, 4, 5], [66, 8, 8], [71, 28, 28], [3, 191, 192], [12, 101, 101],
-];
-function pickDua() {
-  // يتغير في كل زيارة/تحديث، مع تجنّب تكرار آخر دعاء ظهر
-  const last = store.get('lastDua', -1);
-  let i = Math.floor(Math.random() * DUAS.length);
-  if (i === last) i = (i + 1) % DUAS.length;
-  store.set('lastDua', i);
-  return DUAS[i];
+// الأدعية في js/data/duas.js: نبوية صحيحة قصيرة + قرآنية قصيرة
+const DUA_POOL = [...PROPHETIC.map((d, i) => ({ k: 'p' + i, p: d })), ...QURANIC.map((q, i) => ({ k: 'q' + i, q }))];
+function pickDua(skip = new Set()) {
+  // يتغير في كل زيارة/تحديث، مع تجنّب تكرار آخر دعاء ظهر ومع استبعاد ما لا يتسع لسطرين
+  const last = store.get('lastDuaK', '');
+  const pool = DUA_POOL.filter(d => !skip.has(d.k) && d.k !== last);
+  const d = (pool.length ? pool : DUA_POOL)[Math.floor(Math.random() * (pool.length || DUA_POOL.length))];
+  store.set('lastDuaK', d.k);
+  return d;
 }
 
-async function renderHome(view) {
-  const [s, a1, a2] = pickDua();
-  const [meta, uth] = await Promise.all([Q.meta(), Q.uthmani()]);
-  const sur = meta.surahs[s - 1];
-  let text = '';
-  for (let a = a1; a <= a2; a++) text += `${uth[s - 1][a - 1]} ﴿${arNum(a)}﴾ `;
-  const src = `${t('surah')} ${sur.ar} — ${t('ayah')} ${a1 === a2 ? arNum(a1) : arNum(a1) + '–' + arNum(a2)}`;
+async function renderHome(view, tried = new Set()) {
+  const d = pickDua(tried);
+  let text, src, link = '', s, a1, a2;
+  if (d.p) { text = d.p.ar; src = d.p.src; }
+  else {
+    [s, a1, a2] = d.q;
+    const [meta, uth] = await Promise.all([Q.meta(), Q.uthmani()]);
+    const sur = meta.surahs[s - 1];
+    text = ''; for (let a = a1; a <= a2; a++) text += `${uth[s - 1][a - 1]} ﴿${arNum(a)}﴾ `;
+    src = `${t('surah')} ${sur.ar} — ${t('ayah')} ${a1 === a2 ? arNum(a1) : arNum(a1) + '–' + arNum(a2)}`;
+    link = `<a class="btn" href="#mushaf-${s}:${a1}">${esc(t('mushaf'))} ←</a>`;
+  }
   const last = store.get('lastPage', 1);
-  const tiles = ROUTES.filter(r => r.id !== 'home' && !r.hidden).map(r => `<a href="#${r.id}"><span class="ic">${r.ic}</span><b>${esc(t(r.label || r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('');
+  const g = GROUPS[lang()] || GROUPS.en;
+  const groups = g.map((title, gi) => gi === 0 ? '' : `<section class="hg"><h2 class="hg-t">${esc(title)}</h2><nav class="quick">${ROUTES.filter(r => r.group === gi && !r.hidden).map(r => `<a href="#${r.id}" style="--c:${r.c}"><span class="ic">${r.ic}</span><b>${esc(t(r.label || r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('')}${gi === 2 ? `<a href="#mushaf-recite" style="--c:#0f7b5f"><span class="ic">🎙</span><b>${lang() === 'ar' ? 'التسميع في المصحف' : 'Recite in Mushaf'}</b><small>اقرأ من حفظك والصفحة مخفية، مع عدّ الأخطاء</small></a>` : ''}</nav></section>`).join('');
 
   view.innerHTML = `
   <section class="hero" aria-label="${esc(t('welcomeDua'))}">
     <span class="label">${esc(t('welcomeDua'))}</span>
-    <div class="dua">${esc(text)}</div>
+    <div class="dua" title="${esc(text)}">${esc(text.trim())}</div>
     <div class="dua-tr" id="duaTr"></div>
     <div class="src">${esc(t('source'))}: ${esc(src)}</div>
-    <div class="row"><a class="btn" href="#mushaf-${sur.n}:${a1}">${esc(t('mushaf'))} ←</a><button class="btn" id="newDua">↻ دعاء آخر</button></div>
+    <div class="row">${link}<button class="btn" id="newDua">↻ دعاء آخر</button></div>
   </section>
   <div class="home-strip">
-    <div class="card" id="homeNext"><div class="muted small">${esc(t('nextPrayer'))}</div><div class="stat-big">—</div><div class="muted small" id="homeNextSub"></div></div>
-    <div class="card"><div class="muted small">متابعة القراءة</div><div class="stat-big">${esc(t('page'))} ${arNum(last)}</div><a class="btn sm" href="#mushaf-p${last}">${esc(t('explore'))}</a></div>
-    ${store.get('khatma') ? `<div class="card" id="homeKhatma"><div class="muted small">${esc(t('khatma'))}</div><div class="stat-big">—</div></div>` : ''}
+    <a class="card hs" id="homeNext" href="#times" style="--c:#ef6c00"><div class="muted small">${esc(t('nextPrayer'))}</div><div class="stat-big">—</div><div class="muted small" id="homeNextSub"></div></a>
+    <a class="card hs" href="#mushaf-p${last}" style="--c:#0f7b5f"><div class="muted small">متابعة القراءة</div><div class="stat-big">${esc(t('page'))} ${arNum(last)}</div><div class="muted small">${esc(t('explore'))} ←</div></a>
+    <a class="card hs" id="homeZad" href="#zad" style="--c:#388e3c"><div class="muted small">${esc(t('zad'))}</div><div class="hs-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" class="bg"/><circle cx="18" cy="18" r="15.9" class="fg" stroke-dasharray="0 100"/></svg><b>—</b></div><div class="muted small" id="homeZadSub"></div></a>
+    <a class="card hs" id="homeAyyam" href="#ayyam" style="--c:#283593"><div class="muted small">${esc(t('ayyam'))}</div><div class="hs-ev" id="homeAyyamT">—</div></a>
+    ${store.get('khatma') ? `<div class="card hs" id="homeKhatma" style="--c:#2e7d32"><div class="muted small">${esc(t('khatma'))}</div><div class="stat-big">—</div></div>` : ''}
   </div>
-  <h2 style="margin-top:26px">${esc(t('explore'))}</h2>
-  <nav class="quick">${tiles}</nav>`;
+  ${groups}`;
 
+  // زاد يومي + ذاكرة الأيام
+  import('./modules/zad.js').then(m => m.zadToday?.()).then(z => {
+    const box = $('#homeZad'); if (!box || !z) return;
+    box.querySelector('.fg').setAttribute('stroke-dasharray', `${z.pct} 100`);
+    box.querySelector('.hs-ring b').textContent = `${arNum(z.pct)}٪`;
+    $('#homeZadSub').textContent = `${arNum(z.done)} من ${arNum(z.total)} مهام اليوم`;
+  }).catch(() => {});
+  import('./modules/ayyam.js').then(m => {
+    const hp = m.hijriParts(), ev = m.eventsFor(hp.m, hp.d);
+    const el = $('#homeAyyamT'); if (!el) return;
+    const first = ev.exact[0] || ev.month[0];
+    const yy = (y) => y == null ? '' : y > 0 ? ` (${arNum(y)} هـ)` : ` (${arNum(-y)} ق.هـ)`;
+    el.textContent = first ? `${ev.exact[0] ? '' : 'في هذا الشهر: '}${first.t}${yy(first.y)}` : 'تصفّح وقائع هذا الشهر';
+  }).catch(() => {});
+
+  // لا يتجاوز الدعاء سطرين: إن زاد عن سطرين على هذه الشاشة اختير دعاء أقصر
+  const duaEl = $('.hero .dua', view);
+  const lh = parseFloat(getComputedStyle(duaEl).lineHeight) || 40;
+  if (duaEl.scrollHeight > lh * 2.3 && tried.size < DUA_POOL.length - 1) { tried.add(d.k); return renderHome(view, tried); }
+  // إعادة الفحص بعد تحميل الخطوط (قد يتغير عرض النص)
+  document.fonts?.ready.then(() => { if (duaEl.isConnected && duaEl.scrollHeight > lh * 2.3 && tried.size < DUA_POOL.length - 1) { tried.add(d.k); renderHome(view, tried); } });
   $('#newDua').onclick = () => renderHome(view);
-  // ترجمة الدعاء بحسب لغة الواجهة
+  // ترجمة الدعاء بحسب لغة الواجهة (القرآني من ترجمة المعاني، والنبوي بالإنجليزية لغير العربية)
   const li = langInfo();
-  if (li.qt) {
-    Q.translation(li.qt, s).then(tr => {
+  if (lang() !== 'ar') {
+    if (d.p) $('#duaTr').textContent = d.p.en;
+    else if (li.qt) Q.translation(li.qt, s).then(tr => {
       const out = []; for (let a = a1; a <= a2; a++) out.push(tr[a - 1]);
       const el = $('#duaTr'); if (el) { el.dir = li.dir; el.textContent = out.join(' '); }
-    }).catch(() => { const el = $('#duaTr'); if (el) el.textContent = t('offlineNote'); });
+    }).catch(() => {});
   }
   // الصلاة القادمة
   import('./modules/times.js').then(m => m.nextPrayerSummary?.()).then(sum => {
@@ -238,10 +293,11 @@ async function renderHome(view) {
   }).catch(() => {});
 }
 const DESC = {
+  tajweed: 'المخارج والصفات والأحكام برسم متحرك', zad: 'مهام يومية ونسبة إنجاز', ayyam: 'وقائع التاريخ الإسلامي في مثل هذا اليوم الهجري',
   mushaf: 'طبعة مجمع الملك فهد، تفسير، ترجمات، تلاوات', test: 'تسميع بصوتك وتقييم فوري', khatma: 'ورد يومي ومتابعة الإنجاز',
   mutun: 'الجزرية، التحفة، الشاطبية وغيرها', salah: 'الفروض والنوافل والصلوات الخاصة', hajj: 'المناسك خطوة بخطوة',
   sim3d: 'ادخل إلى المشهد وعِش المنسك', times: 'مواقيت دقيقة لكل المدن', qibla: 'بوصلة وحساب دقيق',
-  azkar: 'حصن المسلم مع عدّاد', search: 'بحث فوري في آيات القرآن وكتب الحديث التسعة', fatwa: 'بحث في فتاوى الشيخ ابن باز', zakat: 'نقد وذهب وتجارة وزروع وأنعام',
+  azkar: 'حصن المسلم مع عدّاد', search: 'بحث فوري في آيات القرآن وكتب الحديث التسعة', tasbih: 'عدّاد تسبيح بأهداف وأذكار مخصصة', mirath: 'قسمة التركة بالفروض والعصبات والحجب', qmap: 'خريطة تربط الكلمة بآياتها وقصصها وموضوعاتها', atlas: 'الدول والأعلام والغزوات على خريطة زمنية', fatwa: 'بحث في فتاوى الشيخ ابن باز', zakat: 'نقد وذهب وتجارة وزروع وأنعام',
 };
 
 // ---------- التاريخ ووضع التركيز ----------
@@ -269,8 +325,9 @@ applySettings();
 document.documentElement.style.setProperty('--qscale', settings.quranSize / 100);
 renderNav();
 updateDate();
-$('#menuBtn').onclick = () => { const o = document.body.classList.toggle('nav-open'); $('#menuBtn').setAttribute('aria-expanded', String(o)); };
-$('#navScrim').onclick = () => document.body.classList.remove('nav-open');
+$('#menuBtn').onclick = toggleNav;
+$('#navScrim').onclick = () => { closeNav(); closeSettings(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeNav(); closeSettings(); } });
 $('#settingsBtn').onclick = toggleSettings;
 $('#focusBtn').onclick = () => toggleFocus();
 window.addEventListener('hashchange', route);

@@ -166,6 +166,20 @@ for (const [code, vals] of Object.entries(VALUES)) {
 const EXTRA = {
   searchAll: { ar: 'البحث', en: 'Search', fr: 'Recherche', es: 'Búsqueda', tr: 'Arama', ur: 'تلاش', id: 'Pencarian', ms: 'Carian',
     fa: 'جستجو', ru: 'Поиск', bn: 'অনুসন্ধান', ha: 'Bincike', sw: 'Utafutaji', de: 'Suche', pt: 'Pesquisa' },
+  tasbih: { ar: 'المسبحة', en: 'Tasbih counter', fr: 'Chapelet (tasbih)', es: 'Contador de tasbih', tr: 'Zikirmatik', ur: 'تسبیح', id: 'Tasbih digital', ms: 'Tasbih digital',
+    fa: 'تسبیح', ru: 'Тасбих', bn: 'তাসবিহ', ha: 'Carbi', sw: 'Tasbihi', de: 'Tasbih-Zähler', pt: 'Contador de tasbih' },
+  mirath: { ar: 'حاسبة المواريث', en: 'Inheritance calculator', fr: 'Calcul de l’héritage', es: 'Calculadora de herencia', tr: 'Miras hesaplayıcı', ur: 'وراثت کیلکولیٹر', id: 'Kalkulator waris', ms: 'Kalkulator faraid',
+    fa: 'محاسبه ارث', ru: 'Калькулятор наследства', bn: 'উত্তরাধিকার ক্যালকুলেটর', ha: 'Lissafin gado', sw: 'Kikokotoo cha mirathi', de: 'Erbrechner', pt: 'Calculadora de herança' },
+  qmap: { ar: 'العلاقات القرآنية', en: 'Quran relations map', fr: 'Carte des relations coraniques', es: 'Mapa de relaciones coránicas', tr: 'Kur’an ilişki haritası', ur: 'قرآنی روابط', id: 'Peta relasi Al-Qur’an', ms: 'Peta hubungan al-Quran',
+    fa: 'نقشه روابط قرآنی', ru: 'Карта связей Корана', bn: 'কুরআনের সম্পর্ক মানচিত্র', ha: 'Taswirar alakar Kur’ani', sw: 'Ramani ya mahusiano ya Qur’ani', de: 'Koran-Beziehungskarte', pt: 'Mapa de relações do Alcorão' },
+  atlas: { ar: 'الموسوعة التاريخية', en: 'Historical atlas', fr: 'Atlas historique', es: 'Atlas histórico', tr: 'Tarih atlası', ur: 'تاریخی اطلس', id: 'Atlas sejarah', ms: 'Atlas sejarah',
+    fa: 'اطلس تاریخی', ru: 'Исторический атлас', bn: 'ঐতিহাসিক অ্যাটলাস', ha: 'Taswirar tarihi', sw: 'Atlasi ya kihistoria', de: 'Historischer Atlas', pt: 'Atlas histórico' },
+  tajweed: { ar: 'دورة التجويد', en: 'Tajweed course', fr: 'Cours de tajwid', es: 'Curso de tayuid', tr: 'Tecvid dersi', ur: 'تجوید کورس', id: 'Kursus tajwid', ms: 'Kursus tajwid',
+    fa: 'دوره تجوید', ru: 'Курс таджвида', bn: 'তাজবিদ কোর্স', ha: 'Darasin tajwidi', sw: 'Kozi ya tajwidi', de: 'Tadschwid-Kurs', pt: 'Curso de tajweed' },
+  zad: { ar: 'زاد يومي', en: 'Daily provision', fr: 'Provision du jour', es: 'Provisión diaria', tr: 'Günlük azık', ur: 'روزانہ زاد', id: 'Bekal harian', ms: 'Bekalan harian',
+    fa: 'توشه روزانه', ru: 'Дневной запас', bn: 'দৈনিক পাথেয়', ha: 'Guzurin yau', sw: 'Akiba ya kila siku', de: 'Tagesvorrat', pt: 'Provisão diária' },
+  ayyam: { ar: 'ذاكرة الأيام', en: 'Days remembered', fr: 'Mémoire des jours', es: 'Memoria de los días', tr: 'Günlerin hafızası', ur: 'یادِ ایام', id: 'Kenangan hari', ms: 'Ingatan hari',
+    fa: 'یاد روزها', ru: 'Память дней', bn: 'দিনের স্মৃতি', ha: 'Tunawa da ranaku', sw: 'Kumbukumbu za siku', de: 'Gedächtnis der Tage', pt: 'Memória dos dias' },
 };
 for (const [k, tr] of Object.entries(EXTRA)) for (const code of Object.keys(dict)) dict[code][k] = tr[code] ?? tr.en;
 

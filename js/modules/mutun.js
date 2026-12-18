@@ -12,6 +12,7 @@ export async function mount(view, ctx) {
   if (!ctx.arg) return renderIndex(view, index);
   if (ctx.arg === 'nawawi40') { location.hash = 'hadith'; return; }
   const m = await local(`mutun/${ctx.arg}.json`);
+  m.sharh = await local(`mutun/sharh-${ctx.arg}.json`).catch(() => null);
   return renderMatn(view, m);
 }
 
@@ -37,7 +38,7 @@ function renderMatn(view, m) {
   const body = m.kind === 'poem'
     ? m.sections.map((s, si) => `<section id="sec${si}" class="msec" data-sec="${si}">
         <div class="msec-head"><h3>${esc(s.title)}</h3><button class="btn sm ghost" data-playsec="${si}" hidden>▶ استمع للباب</button></div>
-        ${s.verses.map(([a, b]) => { n++; return `<div class="verse" data-i="${n}"><span class="n">${arNum(n)}</span><span class="h1">${esc(a)}</span><span class="h2">${esc(b)}</span></div>`; }).join('')}</section>`).join('')
+        ${s.verses.map(([a, b]) => { n++; const sh = m.sharh?.v?.[n]; return `<div class="verse ${sh ? 'has-sharh' : ''}" data-i="${n}" ${sh ? 'tabindex="0" role="button" aria-label="البيت ' + n + ' — اضغط لعرض شرحه"' : ''}><span class="n">${arNum(n)}</span><span class="h1">${esc(a)}</span><span class="h2">${esc(b)}</span>${sh ? '<span class="sh-tag" aria-hidden="true">شرح</span>' : ''}</div>${sh ? `<div class="sharh-card" data-for="${n}" hidden><div class="sh-head"><span class="sh-badge">البيت ${arNum(n)}</span></div><div class="sh-verse"><span>${esc(a)}</span><span>${esc(b)}</span></div><div class="sh-body"><span class="sh-lbl">الشرح</span><p>${esc(sh)}</p></div></div>` : ''}`; }).join('')}</section>`).join('')
     : `<div class="prose">${m.paras.map((p, i) => `<p data-i="${i + 1}">${esc(p)}</p>`).join('')}</div>`;
 
   view.innerHTML = `
@@ -56,6 +57,9 @@ function renderMatn(view, m) {
     <div class="mp-prog"><span id="mpCur">0:00</span><input type="range" id="mpSeek" min="0" max="1000" value="0" aria-label="الموضع"><span id="mpDur">0:00</span></div>
     <div class="small muted" id="mpStatus"></div>
   </div>
+  ${m.sharh ? `<div class="card sharh-bar"><div class="row"><b>📖 شرح ${esc(m.title)}</b><span class="small muted">${esc(m.sharh.scope)} اضغط على أي بيت يحمل علامة «شرح» لعرض شرحه.</span><span class="spacer"></span>
+    <label class="switch"><input type="checkbox" id="shAll"> <span>الشرح المتسلسل (إظهار الشرح تحت كل بيت)</span></label></div></div>` : ''}
+  ${m.id === 'shatibiyya' ? rumuzPanel() : ''}
   <div class="card" style="margin:12px 0">
     <div class="row">
       ${m.kind === 'poem' ? `<select id="mtSec" style="width:auto;max-width:260px">${m.sections.map((s, i) => `<option value="${i}">${esc(s.title)}</option>`).join('')}</select>
@@ -155,7 +159,14 @@ function renderMatn(view, m) {
     const v = e.target.closest('.verse'); if (!v) return;
     if (v.classList.contains('hide') || v.classList.contains('hide1')) { v.classList.remove('hide', 'hide1'); setTimeout(applyHide, 4000); }
     setCur(+v.dataset.i);
+    // النقر على البيت يعرض شرحه مباشرة تحته
+    const card = bodyEl.querySelector(`.sharh-card[data-for="${v.dataset.i}"]`);
+    if (card && !$('#shAll')?.checked) { const open = card.hidden; $$('.sharh-card', bodyEl).forEach(c => { c.hidden = true; }); card.hidden = !open; v.classList.toggle('sh-open', open); }
   });
+  bodyEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('verse')) { e.preventDefault(); e.target.click(); } });
+  $('#shAll')?.addEventListener('change', (e) => { $$('.sharh-card', bodyEl).forEach(c => { c.hidden = !e.target.checked; }); st.shAll = e.target.checked; save(); });
+  if (st.shAll && $('#shAll')) { $('#shAll').checked = true; $$('.sharh-card', bodyEl).forEach(c => { c.hidden = false; }); }
+  bindRumuz(view);
   $('#mtFind').oninput = debounce(e => {
     const q = normAr(e.target.value); if (!q) return;
     const hit = $$('.verse, .prose p', bodyEl).find(el => normAr(el.textContent).includes(q));
@@ -170,4 +181,58 @@ function renderMatn(view, m) {
   };
   document.addEventListener('keydown', onKey);
   return () => { alive = false; document.removeEventListener('keydown', onKey); audio.pause(); audio.removeAttribute('src'); audio.load(); };
+}
+
+// ---------- رموز الشاطبية: لوحة تفاعلية ----------
+const READERS = [
+  ['nafi', 'نافع', 'أ', [['ب', 'قالون'], ['ج', 'ورش']], '#2e8b57'], ['kathir', 'ابن كثير', 'د', [['هـ', 'البزّي'], ['ز', 'قنبل']], '#2b6cb0'],
+  ['amr', 'أبو عمرو', 'ح', [['ط', 'الدوري'], ['ي', 'السوسي']], '#c27c0e'], ['amir', 'ابن عامر', 'ك', [['ل', 'هشام'], ['م', 'ابن ذكوان']], '#7b4fc9'],
+  ['asim', 'عاصم', 'ن', [['ص', 'شعبة'], ['ع', 'حفص']], '#c0392b'], ['hamza', 'حمزة', 'ف', [['ض', 'خلف'], ['ق', 'خلّاد']], '#16897a'],
+  ['kisai', 'الكسائي', 'ر', [['س', 'أبو الحارث'], ['ت', 'الدوري']], '#8a5a2b'],
+];
+const GROUPS = [
+  ['ث', 'الكوفيون', ['asim', 'hamza', 'kisai']], ['خ', 'السبعة إلا نافعاً', ['kathir', 'amr', 'amir', 'asim', 'hamza', 'kisai']],
+  ['ذ', 'الكوفيون وابن عامر', ['asim', 'hamza', 'kisai', 'amir']], ['ظ', 'الكوفيون وابن كثير', ['asim', 'hamza', 'kisai', 'kathir']],
+  ['غ', 'الكوفيون وأبو عمرو', ['asim', 'hamza', 'kisai', 'amr']], ['ش', 'حمزة والكسائي', ['hamza', 'kisai']],
+];
+const WORDS = [
+  ['صُحبة', 'حمزة والكسائي وشعبة', ['hamza', 'kisai', 'asim'], 'شعبة عن عاصم'], ['صِحاب', 'حمزة والكسائي وحفص', ['hamza', 'kisai', 'asim'], 'حفص عن عاصم'],
+  ['عَمَّ', 'نافع وابن عامر', ['nafi', 'amir']], ['سَما', 'نافع وابن كثير وأبو عمرو', ['nafi', 'kathir', 'amr']], ['حَقّ', 'ابن كثير وأبو عمرو', ['kathir', 'amr']],
+  ['نَفَر', 'ابن كثير وأبو عمرو وابن عامر', ['kathir', 'amr', 'amir']], ['حِرْمي', 'نافع وابن كثير', ['nafi', 'kathir']], ['حِصْن', 'الكوفيون ونافع', ['asim', 'hamza', 'kisai', 'nafi']],
+];
+const ADDAD = [['المد', 'القصر'], ['الإثبات', 'الحذف'], ['الفتح', 'الإمالة'], ['الإدغام', 'الإظهار'], ['الهمز', 'تركه'], ['النقل', 'تركه'], ['الاختلاس', 'الإتمام'], ['الجزم', 'الرفع'], ['التذكير', 'التأنيث'], ['الغيب', 'الخطاب'], ['التخفيف', 'التثقيل'], ['الجمع', 'الإفراد'], ['التنوين', 'تركه'], ['التحريك (= الفتح)', 'الإسكان'], ['النون', 'الياء'], ['الفتح', 'الكسر'], ['النصب', 'الخفض'], ['الضم / الرفع', 'الفتح / النصب']];
+function rumuzPanel() {
+  return `<section class="card rz" id="rz">
+    <h3 class="rz-title">رموز الشاطبية</h3>
+    <div class="rz-tabs" role="tablist">${[['abjad', '١ أبجد'], ['groups', '٢ الحروف الجماعية'], ['words', '٣ الرموز الكلمية'], ['addad', '٤ الأضداد'], ['istilah', '٥ اصطلاحات']].map(([k, n], i) => `<button role="tab" data-rt="${k}" class="${i ? '' : 'on'}">${n}</button>`).join('')}</div>
+    <div class="rz-readers">${READERS.map(([id, n, , , c]) => `<button class="rz-r" data-rr="${id}" style="--c:${c}"><i></i>${esc(n)}</button>`).join('')}</div>
+    <div class="rz-body" id="rzBody"></div>
+  </section>`;
+}
+function bindRumuz(view) {
+  const box = view.querySelector('#rz'); if (!box) return;
+  let tab = 'abjad', hl = null;
+  const body = box.querySelector('#rzBody');
+  const tag = (ids) => ids.map(id => { const r = READERS.find(x => x[0] === id); return `<span class="rz-chip" style="--c:${r[4]}">${esc(r[1])}</span>`; }).join(' ');
+  const on = (ids) => hl && ids.includes(hl) ? 'hit' : '';
+  function paint() {
+    box.querySelectorAll('[data-rt]').forEach(b => b.classList.toggle('on', b.dataset.rt === tab));
+    box.querySelectorAll('[data-rr]').forEach(b => b.classList.toggle('on', b.dataset.rr === hl));
+    if (tab === 'abjad') body.innerHTML = `<p class="rz-ex">«جَعَلْتُ أَبَا جَادٍ عَلَى كُلِّ قَارِئٍ * دَلِيلاً عَلَى الْمَنْظُومِ أَوَّلَ أَوَّلَا» — لكل قارئ ثلاثة أحرف: الأول له، ثم لراوييه بالترتيب.</p>
+      <div class="rz-grid">${READERS.map(([id, n, L, raw, c], i) => { const w = ['أبج', 'دهز', 'حطي', 'كلم', 'نصع', 'فضق', 'رست'][i]; return `<div class="rz-row ${hl === id ? 'hit' : ''}" style="--c:${c}"><b class="rz-w">${w}</b><span class="rz-l"><i>${L}</i>${esc(n)}</span>${raw.map(([l, r]) => `<span class="rz-l rawi"><i>${l}</i>${esc(r)}</span>`).join('')}</div>`; }).join('')}</div>`;
+    else if (tab === 'groups') body.innerHTML = `<p class="rz-ex">حروف تدل على أكثر من قارئ (الأبيات ٤٩–٥٢):</p><div class="rz-list">${GROUPS.map(([l, d, ids]) => `<div class="rz-item ${on(ids)}"><b class="rz-big">${l}</b><span>${esc(d)}</span><span>${tag(ids)}</span></div>`).join('')}</div>`;
+    else if (tab === 'words') body.innerHTML = `<p class="rz-ex">كلمات تدل على جماعة من القراء (الأبيات ٥٢–٥٥):</p><div class="rz-list">${WORDS.map(([w, d, ids, note]) => `<div class="rz-item ${on(ids)}"><b class="rz-big">${w}</b><span>${esc(d)}${note ? ` <small class="muted">(${esc(note)})</small>` : ''}</span><span>${tag(ids)}</span></div>`).join('')}</div>`;
+    else if (tab === 'addad') body.innerHTML = `<p class="rz-ex">ما ذُكر لقارئ فللمسكوت عنهم ضدّه (الأبيات ٥٧–٦٣):</p><div class="rz-addad">${ADDAD.map(([a, b]) => `<div><span>${esc(a)}</span><i>⟷</i><span>${esc(b)}</span></div>`).join('')}</div>`;
+    else body.innerHTML = `<ul class="rz-ist">
+      <li><b>الواو الفاصلة:</b> بعد انتهاء رموز المسألة يأتي بالواو ليفصلها عما بعدها (البيت ٤٦ و٥٦).</li>
+      <li><b>اللفظ الصريح:</b> يستغني به عن القيد إذا وضح المراد (البيت ٤٧).</li>
+      <li><b>موضع الرمز:</b> قد يأتي قبل الكلمة القرآنية أو بعدها (البيت ٦٤).</li>
+      <li><b>التسمية:</b> قد يصرّح باسم القارئ حيث يسمح الوزن (البيت ٦٥).</li>
+      <li><b>مثال تطبيقي:</b> «وَمَالِكِ يَوْمِ الدِّينِ <u>ر</u>َاوِيهِ <u>ن</u>َاصِرٌ»: الراء = الكسائي، والنون = عاصم: قرآ ﴿مَالِكِ﴾ بالألف، والباقون ﴿مَلِكِ﴾ (البيت ١٠٨).</li></ul>`;
+  }
+  box.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-rt]'); if (t) { tab = t.dataset.rt; paint(); return; }
+    const r = e.target.closest('[data-rr]'); if (r) { hl = hl === r.dataset.rr ? null : r.dataset.rr; paint(); }
+  });
+  paint();
 }
