@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل النواة والبيانات المحلية متاحة دون اتصال
-const CORE = 'mishkat-core-v6';
+const CORE = 'mishkat-core-v7';
 const ASSETS = [
   './', 'index.html', 'css/main.css', 'manifest.webmanifest', 'assets/icon.svg',
   'js/app.js', 'js/config.js', 'js/core/i18n.js', 'js/core/util.js', 'js/core/player.js', 'js/core/guide.js',
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   // الملفات المحلية: الشبكة أولاً ثم الذاكرة (لتصل التحديثات)، والخطوط والمكتبات الخارجية: الذاكرة أولاً
   if (url.origin === location.origin) {
-    e.respondWith(fetch(e.request).then(r => { const cp = r.clone(); caches.open(CORE).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request)));
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const cp = r.clone(); caches.open(CORE).then(c => c.put(e.request, cp)); return r; }).catch(() => caches.match(e.request)));
   } else if (/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/.test(url.host) && !/\.mp3$/.test(url.pathname)) {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => { const cp = r.clone(); caches.open('mishkat-ext-v1').then(c => c.put(e.request, cp)); return r; })));
   }

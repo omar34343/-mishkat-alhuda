@@ -333,5 +333,9 @@ $('#focusBtn').onclick = () => toggleFocus();
 window.addEventListener('hashchange', route);
 route();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const hadSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  // عند وصول نسخة جديدة من الموقع: إعادة تحميل الصفحة مرة واحدة لتظهر التحديثات فوراً
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
 }
