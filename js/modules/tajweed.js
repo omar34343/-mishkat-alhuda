@@ -167,24 +167,77 @@ function wireExercises(root, onAllCorrect) {
   });
 }
 
+
+// ---------- مسار الدورة: الوحدات والأيقونات والرسوم (تصميم خاص) ----------
+const STAGE_COLORS = [['#2f9e6e', '#23784f'], ['#2e86c1', '#1f6391'], ['#8e5bb5', '#6c4290'], ['#d9892b', '#a9671b'], ['#c0453a', '#94322a']];
+const UNITS = [
+  ...STAGES.map((sg, i) => { const [k, t] = sg.t.split(': '); return { k, t, ids: sg.lessons.map(l => l.id), c: STAGE_COLORS[i][0], cd: STAGE_COLORS[i][1] }; }),
+  { k: 'وحدة إثرائية', t: 'المخارج والصفات', ids: ['makharij', 'sifat'], c: '#15a08a', cd: '#0f7a69' },
+  { k: 'وحدة إثرائية', t: 'دروس إضافية', ids: LESSONS.filter(l => !['makharij', 'sifat'].includes(l.id)).map(l => l.id), c: '#5f7d8c', cd: '#465f6b' },
+];
+const OFF = [0, 52, 78, 52, 0, -52, -78, -52];
+const sv = (d, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  star: sv('<path d="M12 2.8l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 16.8l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor"/>'),
+  check: sv('<path d="M4.5 12.5l4.8 4.8L19.5 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  book: sv('<path d="M12 6.5C9.8 5 7 4.5 3.5 4.8v13c3.5-.3 6.3.2 8.5 1.7 2.2-1.5 5-2 8.5-1.7v-13C17 4.5 14.2 5 12 6.5z" fill="currentColor"/><path d="M12 6.5v13" stroke="rgba(0,0,0,.25)" stroke-width="1.4"/>'),
+  crown: sv('<path d="M3.5 8l4.3 3.6L12 5l4.2 6.6L20.5 8l-1.8 10H5.3z" fill="currentColor"/><rect x="5.3" y="19" width="13.4" height="2.2" rx="1" fill="currentColor"/>'),
+  mouth: sv('<path d="M3 12c2.5-3.2 5.6-4.6 9-4.6s6.5 1.4 9 4.6c-2.5 3.2-5.6 4.6-9 4.6S5.5 15.2 3 12z" fill="currentColor"/><path d="M6.5 12c1.8.9 3.6 1.3 5.5 1.3s3.7-.4 5.5-1.3" stroke="rgba(0,0,0,.3)" stroke-width="1.5" fill="none" stroke-linecap="round"/>'),
+  letter: `<b class="tp-ar">ض</b>`,
+  flag: sv('<path d="M6 21V4m0 1h10.5l-2 3.8 2 3.7H6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'),
+  bolt: sv('<path d="M13.5 2.5L5 13.5h6l-1.5 8 8.5-11h-6z" fill="currentColor"/>'),
+  close: sv('<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
+};
+const ART = [
+  // مصحف على حامل
+  `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="108" rx="40" ry="6" fill="rgba(0,0,0,.08)"/><path d="M28 104l32-26 32 26" stroke="#9a6b3e" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M60 40c-10-7-22-9-38-8v40c16-1 28 1 38 8z" fill="#fffdf6" stroke="#c79a2e" stroke-width="3"/><path d="M60 40c10-7 22-9 38-8v40c-16-1-28 1-38 8z" fill="#fffdf6" stroke="#c79a2e" stroke-width="3"/><path d="M32 46h20M32 54h20M32 62h16M68 46h20M68 54h20M72 62h16" stroke="var(--c)" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+  // فانوس
+  `<svg viewBox="0 0 120 120"><path d="M60 6v12" stroke="#7a5a2a" stroke-width="3"/><circle cx="60" cy="8" r="5" fill="none" stroke="#7a5a2a" stroke-width="3"/><path d="M44 26h32l-6-8H50z" fill="var(--cd)"/><path d="M40 30h40l-6 52H46z" fill="#ffe9a8" stroke="var(--cd)" stroke-width="4"/><path d="M60 30v52M50 30l-2 52M70 30l2 52" stroke="var(--cd)" stroke-width="2" opacity=".5"/><circle cx="60" cy="58" r="9" fill="#ffb627"/><path d="M42 82h36l-5 12H47z" fill="var(--cd)"/><ellipse cx="60" cy="110" rx="30" ry="5" fill="rgba(0,0,0,.08)"/></svg>`,
+  // قبة وهلال
+  `<svg viewBox="0 0 120 120"><path d="M58 8a10 10 0 1 0 8 15 8 8 0 1 1-8-15z" fill="#c79a2e"/><path d="M60 26v8" stroke="#c79a2e" stroke-width="3"/><path d="M26 74c0-22 16-36 34-40 18 4 34 18 34 40z" fill="var(--c)"/><rect x="22" y="74" width="76" height="32" rx="3" fill="var(--cd)"/><path d="M52 106V90a8 8 0 0 1 16 0v16z" fill="#ffe9a8"/><path d="M32 86a5 5 0 0 1 10 0v8H32zM78 86a5 5 0 0 1 10 0v8H78z" fill="#ffe9a8"/><ellipse cx="60" cy="110" rx="44" ry="5" fill="rgba(0,0,0,.08)"/></svg>`,
+  // موجة صوت (المد)
+  `<svg viewBox="0 0 120 120"><rect x="14" y="30" width="92" height="60" rx="22" fill="var(--c)"/><path d="M42 90l-8 16 20-16z" fill="var(--c)"/><path d="M32 60h6M44 48v24M54 40v40M64 50v20M74 44v32M84 54v12" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>`,
+  // كأس الإنجاز
+  `<svg viewBox="0 0 120 120"><path d="M38 14h44v26a22 22 0 0 1-44 0z" fill="#f2b632"/><path d="M38 22H24a14 14 0 0 0 16 18M82 22h14a14 14 0 0 1-16 18" fill="none" stroke="#f2b632" stroke-width="6"/><rect x="54" y="62" width="12" height="18" fill="#d99b1c"/><rect x="38" y="80" width="44" height="12" rx="4" fill="var(--cd)"/><path d="M60 24l3 6 6.5 1-4.7 4.4 1.2 6.4L60 38.8l-6 3 1.2-6.4-4.7-4.4 6.5-1z" fill="#fff8d8"/><ellipse cx="60" cy="102" rx="32" ry="5" fill="rgba(0,0,0,.08)"/></svg>`,
+];
+
 export async function mount(view, ctx) {
   const st = Object.assign({ lesson: 'c1', mk: 'aqsa', done: {} }, store.get('tajweed', {}));
   if (!ALL.some(l => l.id === st.lesson)) st.lesson = 'c1';
   if (ctx.arg && ALL.some(l => l.id === ctx.arg)) st.lesson = ctx.arg;
   const save = () => store.set('tajweed', st);
-  const navHtml = () => GROUPS.map(g => `<div class="tj-grp">${esc(g.t)}</div>${g.ids.map(id => { const l = ALL.find(x => x.id === id); return `<button data-l="${l.id}" class="${st.done[l.id] ? 'done' : ''}"><span>${l.course ? arNum(l.n) : '•'}</span>${esc(l.t)}</button>`; }).join('')}`).join('');
+  st.open = !!ctx.arg;
   const doneCount = () => COURSE.filter(l => st.done[l.id]).length;
-  view.innerHTML = `
-  <div class="page-head"><h1>دورة التجويد</h1><p>دورة للمبتدئين في خمس مراحل واثني عشر درساً، لكل درس شرح وأمثلة وأبيات من تحفة الأطفال وتدريبات تتحقق منها بنفسك، مع رسم متحرك لمخارج الحروف.</p></div>
-  <div class="tj-prog card"><div><b>تقدّمك في الدورة</b><small id="tjProgTxt"></small></div><div class="tj-bar"><i id="tjProgBar"></i></div></div>
-  <div class="tj">
-    <nav class="tj-nav" id="tjNav"></nav>
-    <section class="tj-main card" id="tjMain"></section>
-  </div>`;
-  const refreshNav = () => {
-    $('#tjNav').innerHTML = navHtml();
-    const d = doneCount(); $('#tjProgTxt').textContent = `${arNum(d)} من ${arNum(COURSE.length)} دروس`; $('#tjProgBar').style.width = `${Math.round(d / COURSE.length * 100)}%`;
-  };
+  view.innerHTML = `<div id="tjPathView"></div><section class="tj-main tj-lessonview card" id="tjMain" hidden></section>`;
+  const refreshNav = () => { if (!st.open) renderPath(); };
+  function renderPath() {
+    const d = doneCount(), curId = COURSE.find(l => !st.done[l.id])?.id;
+    const curStage = STAGES.find(sg => sg.lessons.some(l => l.id === curId)) || STAGES[STAGES.length - 1];
+    $('#tjPathView').innerHTML = `
+      <div class="tp-stats">
+        <span title="الدروس المنجزة">${ICON.check}<b>${arNum(d)}</b><small>/ ${arNum(COURSE.length)}</small></span>
+        <span title="المرحلة الحالية">${ICON.flag}<b>${arNum(STAGES.indexOf(curStage) + 1)}</b><small>من ${arNum(STAGES.length)}</small></span>
+        <span title="نسبة الإنجاز">${ICON.bolt}<b>${arNum(Math.round(d / COURSE.length * 100))}٪</b></span>
+      </div>
+      ${UNITS.map((u, ui) => {
+        const ls = u.ids.map(id => ALL.find(x => x.id === id));
+        const uDone = ls.every(l => st.done[l.id]);
+        return `<section class="tp-unit" style="--c:${u.c};--cd:${u.cd}">
+          <header class="tp-banner"><div><small>${esc(u.k)}</small><b>${esc(u.t)}</b></div>${uDone ? `<span class="tp-ok">${ICON.check}</span>` : ''}</header>
+          <div class="tp-path ${ui % 2 ? 'alt' : ''}">
+            ${ls.map((l, i) => {
+              const done = st.done[l.id], isCur = l.id === curId, future = l.course && !done && !isCur;
+              const ic = done ? ICON.check : l.review ? ICON.crown : l.id === 'makharij' ? ICON.mouth : l.id === 'sifat' ? ICON.letter : i === 0 && l.course ? ICON.book : ICON.star;
+              const x = OFF[i % OFF.length] * (ui % 2 ? -1 : 1);
+              return `<div class="tp-row" style="--x:${x}px">${isCur ? '<span class="tp-bub">ابدأ</span>' : ''}
+                <button class="tp-node ${done ? 'done' : ''} ${isCur ? 'cur' : ''} ${future ? 'future' : ''}" data-l="${l.id}" aria-label="${esc(l.t)}">${ic}</button>
+                <span class="tp-lbl">${esc(l.t)}</span></div>`;
+            }).join('')}
+            <div class="tp-art">${ART[ui % ART.length]}</div>
+          </div></section>`;
+      }).join('')}
+      <p class="small muted tj-src">مرتّب على خطة كتاب: ${esc(SOURCE)}.</p>`;
+  }
   let anim = null, cur = REST.map(p => [...p]);
   function animateTo(target, lips) {
     cancelAnimationFrame(anim);
@@ -227,7 +280,7 @@ export async function mount(view, ctx) {
       <p class="small muted tj-src">مرتّب على خطة كتاب: ${esc(SOURCE)}. والأصل في التجويد التلقي والمشافهة من شيخ متقن.</p>`;
     const markDone = () => { if (!st.done[L.id]) { st.done[L.id] = true; save(); refreshNav(); const b = $('#tjDone'); if (b) { b.textContent = 'أتممت هذا الدرس — إلغاء'; b.classList.remove('primary'); } } };
     wireExercises(main, () => { const all = [...main.querySelectorAll('.tj-score')]; if (all.length && all.every(s => s.classList.contains('good'))) markDone(); });
-    $('#tjDone').onclick = () => { st.done[L.id] = !st.done[L.id]; save(); refreshNav(); renderCourse(L, main); addPager(L, main); };
+    $('#tjDone').onclick = () => { st.done[L.id] = !st.done[L.id]; save(); refreshNav(); renderCourse(L, main); addPager(L, main); topBar(L, main); };
     if (L.review) {
       let score = 0, i = 0; const box = $('#tjReview'); const QZ = [...REVIEW].sort(() => Math.random() - .5);
       const step = () => {
@@ -241,13 +294,14 @@ export async function mount(view, ctx) {
   }
   function addPager(L, main) {
     const idx = ALL.indexOf(L);
-    main.insertAdjacentHTML('beforeend', `<div class="row tj-pager">${idx > 0 ? `<button class="btn" data-l="${ALL[idx - 1].id}">→ ${esc(ALL[idx - 1].t)}</button>` : ''}<span class="spacer"></span>${idx < ALL.length - 1 ? `<button class="btn primary" data-l="${ALL[idx + 1].id}">${esc(ALL[idx + 1].t)} ←</button>` : ''}</div>`);
+    main.insertAdjacentHTML('beforeend', `<div class="row tj-pager"><button class="btn" data-back>→ المسار</button><span class="spacer"></span>${idx < ALL.length - 1 ? `<button class="btn primary" data-l="${ALL[idx + 1].id}">الدرس التالي ←</button>` : ''}</div>`);
   }
   function render() {
-    $$('#tjNav [data-l]').forEach(b => b.classList.toggle('on', b.dataset.l === st.lesson));
-    const L = ALL.find(l => l.id === st.lesson) || ALL[0];
     const main = $('#tjMain'); main.onclick = null;
-    if (L.course) { renderCourse(L, main); addPager(L, main); return; }
+    $('#tjPathView').hidden = st.open; main.hidden = !st.open;
+    if (!st.open) { cancelAnimationFrame(anim); renderPath(); return; }
+    const L = ALL.find(l => l.id === st.lesson) || ALL[0];
+    if (L.course) { renderCourse(L, main); addPager(L, main); topBar(L, main); return; }
     if (L.interactive) {
       main.innerHTML = `<h2>${esc(L.t)}</h2><p class="muted">المخارج سبعة عشر في خمسة مواضع عامة: الجوف، والحلق، واللسان، والشفتان، والخيشوم. اختر مخرجاً أو حرفاً لترى موضعه وحركة اللسان والشفتين.</p>
         <div class="tj-stage">${diagram()}<div class="tj-side"><div class="tj-info" id="tjInfo"></div>
@@ -271,9 +325,16 @@ export async function mount(view, ctx) {
         $('#tjSf').innerHTML = `<div class="tj-big">${c}</div><div><p><b>المخرج:</b> ${esc(mk ? mk[1] : '—')}</p><div class="tj-tags">${SIFAT[c].split(' ').map(x => `<span>${esc(x)}</span>`).join('')}</div>
           <button class="btn sm" data-goto-mk="${MAKH_OF[c] || 'jawf'}">اعرض مخرجه في الرسم ←</button></div>`; };
     } else { main.innerHTML = `<h2>${esc(L.t)}</h2>${L.h}`; }
-    addPager(L, main);
+    addPager(L, main); topBar(L, main);
   }
-  view.addEventListener('click', (e) => { const b = e.target.closest('[data-l]'); if (b) { st.lesson = b.dataset.l; save(); render(); $('#tjMain').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+  function topBar(L, main) {
+    const u = UNITS.find(x => x.ids.includes(L.id));
+    main.insertAdjacentHTML('afterbegin', `<div class="tp-top" style="--c:${u.c}"><button class="tp-back" data-back aria-label="رجوع إلى المسار">${ICON.close}</button><div class="tp-tbar"><i style="width:${Math.round((u.ids.indexOf(L.id) + 1) / u.ids.length * 100)}%"></i></div><small>${esc(u.k)}</small></div>`);
+  }
+  view.addEventListener('click', (e) => {
+    if (e.target.closest('[data-back]')) { st.open = false; render(); const n = $(`[data-l="${st.lesson}"]`); (n || view).scrollIntoView({ block: 'center' }); return; }
+    const b = e.target.closest('[data-l]'); if (b) { st.lesson = b.dataset.l; st.open = true; save(); render(); scrollTo({ top: 0 }); }
+  });
   refreshNav(); render();
   return () => cancelAnimationFrame(anim);
 }
