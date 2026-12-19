@@ -5,6 +5,7 @@
 // =====================================================================
 import { CONFIG } from '../config.js';
 import { store, $, esc, pad3, remote, Q, toast, arNum } from './util.js';
+import { icon } from './icons.js';
 
 const audio = new Audio();
 audio.preload = 'auto';
@@ -92,7 +93,7 @@ export async function playRange(s, a1, a2, { ayahRepeat = 1, rangeRepeat = 1, to
     try { tm = await timingFor(r, s); }
     catch {
       // لا نشغّل السورة من أولها بصمت؛ فهذا ما كان يُظهر القارئ وكأنه يبدأ من موضع خاطئ
-      if (my === gen) toast('تعذّر جلب توقيت آيات القرافي (تحقق من الاتصال). اضغط ▶ مجدداً للمحاولة.');
+      if (my === gen) toast('تعذّر جلب توقيت آيات القرافي (تحقق من الاتصال). اضغط زر التشغيل مجدداً للمحاولة.');
       return;
     }
     if (my !== gen) return; // طلب أحدث ألغى هذا الطلب
@@ -221,14 +222,14 @@ function show() {
   const el = $('#player');
   el.hidden = false;
   el.innerHTML = `
-    <button class="icon-btn" id="plPrev" aria-label="السابق">⏮</button>
-    <button class="icon-btn" id="plToggle" aria-label="تشغيل/إيقاف">⏸</button>
-    <button class="icon-btn" id="plNext" aria-label="التالي">⏭</button>
+    <button class="icon-btn" id="plPrev" aria-label="السابق">${icon('skipPrev')}</button>
+    <button class="icon-btn" id="plToggle" aria-label="تشغيل/إيقاف">${icon('pause')}</button>
+    <button class="icon-btn" id="plNext" aria-label="التالي">${icon('skipNext')}</button>
     <span class="now" id="plNow"></span>
     <input class="prog" id="plProg" type="range" min="0" max="100" value="0" aria-label="التقدم">
     <select id="plRec" aria-label="القارئ" style="width:auto">${reciters.map(r => `<option value="${r.id}" ${r.id === opts.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
-    <a class="btn sm" id="plDl" target="_blank" rel="noopener" download>⤓</a>
-    <button class="icon-btn" id="plClose" aria-label="إغلاق">✕</button>`;
+    <a class="btn sm" id="plDl" target="_blank" rel="noopener" download aria-label="تحميل">${icon('download')}</a>
+    <button class="icon-btn" id="plClose" aria-label="إغلاق">${icon('x')}</button>`;
   $('#plToggle').onclick = () => { audio.paused ? audio.play() : audio.pause(); updateUi(); };
   $('#plPrev').onclick = () => { if (opts.mode === 'ayah' && qi > 0) { qi--; rep = 0; playCurrent(); } else audio.currentTime = 0; };
   $('#plNext').onclick = () => { if (opts.mode === 'ayah' && qi < queue.length - 1) { qi++; rep = 0; playCurrent(); } };
@@ -251,7 +252,7 @@ function updateUi() {
   const sname = meta?.surahs[(it.bism ? it.forS : it.s) - 1]?.ar || '';
   const now = $('#plNow');
   if (now) now.textContent = `${r.name} — ${sname}${it.a && !it.bism ? ' : ' + arNum(it.a) : it.bism ? ' (البسملة)' : ''}`;
-  const tg = $('#plToggle'); if (tg) tg.textContent = audio.paused ? '▶' : '⏸';
+  const tg = $('#plToggle'); if (tg) tg.innerHTML = icon(audio.paused ? 'play' : 'pause');
   const dl = $('#plDl'); if (dl) { dl.href = audio.src; dl.title = 'تحميل الملف'; }
 }
 audio.addEventListener('play', updateUi);

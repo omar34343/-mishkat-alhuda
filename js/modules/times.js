@@ -6,6 +6,7 @@ import * as adhan from '../../vendor/adhan.esm.min.js';
 import { CITIES, METHODS, HANAFI_DEFAULT } from '../data/cities.js';
 import { store, $, $$, esc, hijri, greg, toast, arNum } from '../core/util.js';
 import { t, lang } from '../core/i18n.js';
+import { icon } from '../core/icons.js';
 
 const KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const methodParams = (m) => ({
@@ -77,7 +78,7 @@ export async function mount(view) {
         </div>
         <div class="row" style="margin-top:8px">
           <input type="search" id="tFind" placeholder="ابحث عن مدينة…" style="flex:1">
-          <button class="btn" id="tLocate">⌖ ${esc(t('locate'))}</button>
+          <button class="btn" id="tLocate">${icon('locate')}<span>${esc(t('locate'))}</span></button>
         </div>
         <div class="row" style="margin-top:8px">
           <select id="tMethod" style="flex:1">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}" ${k === loc.method ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
@@ -93,7 +94,7 @@ export async function mount(view) {
         <li>ثلث الليل الأخير يبدأ: <b>${esc(fmt(new adhan.SunnahTimes(pt).lastThirdOfTheNight, loc.tz))}</b></li>
         <li>منتصف الليل الشرعي: <b>${esc(fmt(new adhan.SunnahTimes(pt).middleOfTheNight, loc.tz))}</b></li>
         <li>وقت الضحى: بعد الشروق بنحو ربع ساعة حتى قبيل الظهر بعشر دقائق.</li></ul></div>
-      <div class="card"><h3>${esc(t('qibla'))}</h3><p>اتجاه القبلة من ${esc(loc.name)}: <b>${arNum(adhan.Qibla(new adhan.Coordinates(loc.lat, loc.lng)).toFixed(1))}°</b> من الشمال الجغرافي باتجاه عقارب الساعة.</p><a class="btn" href="#qibla">${esc(t('qibla'))} ←</a></div>
+      <div class="card"><h3>${esc(t('qibla'))}</h3><p>اتجاه القبلة من ${esc(loc.name)}: <b>${arNum(adhan.Qibla(new adhan.Coordinates(loc.lat, loc.lng)).toFixed(1))}°</b> من الشمال الجغرافي باتجاه عقارب الساعة.</p><a class="btn" href="#qibla">${icon('qibla')}<span>${esc(t('qibla'))}</span></a></div>
     </div>
     <h2 style="margin-top:22px">جدول الشهر</h2>
     <div class="scroll card"><table><thead><tr><th>اليوم</th><th>الهجري</th>${KEYS.map(k => `<th>${esc(t(k))}</th>`).join('')}</tr></thead><tbody id="tMonth"></tbody></table></div>

@@ -69,7 +69,7 @@ export async function mount(view) {
     dial.style.transform = `rotate(${-heading}deg)`;
     dial.style.transformOrigin = '150px 150px';
     const diff = Math.abs(((heading - bearing + 540) % 360) - 180);
-    $('#qStatus').textContent = diff < 4 ? '✓ أنت تتجه إلى القبلة' : `اتجاه الجهاز: ${Math.round(heading)}°`;
+    $('#qStatus').textContent = diff < 4 ? 'أنت تتجه إلى القبلة' : `اتجاه الجهاز: ${Math.round(heading)}°`;
   };
   $('#qCompass').onclick = async () => {
     try {

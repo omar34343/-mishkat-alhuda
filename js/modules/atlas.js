@@ -6,6 +6,7 @@
 // =====================================================================
 import { local, store, $, $$, esc, arNum, normAr, debounce } from '../core/util.js';
 import { STATES, ITEMS, ERAS, CITIES, MOVES, TIMED, WORKS_Y } from '../data/atlas.js';
+import { icon } from '../core/icons.js';
 // موضع العنصر في سنة معينة (للأعلام: مكان إقامتهم حينها)
 // اسم مكان الإقامة التقريبي في سنة معينة (أقرب مدينة مرجعية)
 const placeNow = (it, y) => { const [lon, lat] = posAt(it, y); let best = it.place, d0 = 1.2; for (const [n, x, yy] of CITIES) { const d = Math.hypot(x - lon, yy - lat); if (d < d0) { d0 = d; best = n; } } return best; };
@@ -55,7 +56,7 @@ export async function mount(view, ctx = {}) {
     <input type="range" id="atRange" min="${MIN}" max="${MAX}" step="1" aria-label="السنة الهجرية">
     <div class="row at-ctrl">
       <button class="btn sm" data-d="-10">−١٠</button><button class="btn sm" data-d="-1">−١</button>
-      <button class="btn sm primary" id="atPlay">▶ تشغيل الزمن</button>
+      <button class="btn sm primary" id="atPlay">${icon('play')}<span>تشغيل الزمن</span></button>
       <button class="btn sm" data-d="1">+١</button><button class="btn sm" data-d="10">+١٠</button>
       <label class="row small">السنة <input type="number" id="atYin" min="${MIN}" max="${MAX}" style="width:90px"></label>
       <span class="spacer"></span>
@@ -67,7 +68,7 @@ export async function mount(view, ctx = {}) {
   <div class="at">
     <div class="card at-stage">
       <svg id="atSvg" role="img" aria-label="خريطة تاريخية"></svg>
-      <div class="qm-zoom"><button class="mb-btn" data-z="1.25" aria-label="تكبير">+</button><button class="mb-btn" data-z="0.8" aria-label="تصغير">−</button><button class="mb-btn" data-z="0" aria-label="إعادة الضبط">⟲</button></div>
+      <div class="qm-zoom"><button class="mb-btn" data-z="1.25" aria-label="تكبير">+</button><button class="mb-btn" data-z="0.8" aria-label="تصغير">${icon('minus')}</button><button class="mb-btn" data-z="0" aria-label="إعادة الضبط">${icon('reset')}</button></div>
       <div class="chips at-cats" id="atCats">${CATS.map(([k, n]) => `<button class="chip" data-cat="${k}">${esc(n)}</button>`).join('')}</div>
     </div>
     <aside class="card at-panel" id="atPanel"></aside>
@@ -140,9 +141,9 @@ export async function mount(view, ctx = {}) {
       let [x, yy] = proj(...at); if (n) { const a = n * 2.1; x += Math.cos(a) * (6 + n * 2.5); yy += Math.sin(a) * (6 + n * 2.5); }
       const age = it.type === 'person' ? 0 : (y - it.y) / 25;
       const op = it.type === 'person' ? 1 : Math.max(.35, 1 - age * .65);
-      const ic = it.type === 'battle' ? '⚔' : it.type === 'event' ? '★' : '';
+      const ic = it.type === 'battle' ? 'B' : it.type === 'event' ? 'E' : '';
       return `<g class="at-it t-${catOf(it)} ${it.type === 'person' ? 'person' : ''} ${sel?.kind === 'item' && sel.id === it.id ? 'sel' : ''}" data-item="${it.id}" transform="translate(${x.toFixed(1)},${yy.toFixed(1)})" style="opacity:${op.toFixed(2)}" tabindex="0" role="button" aria-label="${esc(it.name)}">
-        <g class="mk"><circle r="${it.type === 'person' ? 6 : 8.5}"/>${ic ? `<text class="ic" y="3.6">${ic}</text>` : ''}<text class="lb" x="-11" y="4">${esc(shortName(it.name))}</text></g><title>${esc(it.name)}</title></g>`;
+        <g class="mk"><circle r="${it.type === 'person' ? 6 : 8.5}"/>${ic === 'B' ? '<path class="ic-p" d="M-4 -4 4 4M4 -4 -4 4M-4 -4h2M-4 -4v2M4 -4h-2M4 -4v2"/>' : ic === 'E' ? '<path class="ic-p star" d="M0 -4.6 1.35 -1.4 4.4 -1.4 2 .7 2.9 3.9 0 2 -2.9 3.9 -2 .7 -4.4 -1.4 -1.35 -1.4Z"/>' : ''}<text class="lb" x="-11" y="4">${esc(shortName(it.name))}</text></g><title>${esc(it.name)}</title></g>`;
     }).join('');
     if (!sel) panelOverview(y, sts, its);
   }
@@ -158,8 +159,8 @@ export async function mount(view, ctx = {}) {
       <ul class="at-legend">
         <li><i class="lg st"></i>الدول القائمة الآن: <b>${arNum(sts.length)}</b></li>
         <li><i class="lg pe"></i>أعلام أحياء في هذه السنة: <b>${arNum(n('person'))}</b></li>
-        <li><i class="lg ba">⚔</i>غزوات ومعارك (حتى هذه السنة): <b>${arNum(n('battle'))}</b></li>
-        <li><i class="lg ev">★</i>أحداث (حتى هذه السنة): <b>${arNum(n('event'))}</b></li>
+        <li><i class="lg ba">${icon('battle')}</i>غزوات ومعارك (حتى هذه السنة): <b>${arNum(n('battle'))}</b></li>
+        <li><i class="lg ev">${icon('star')}</i>أحداث (حتى هذه السنة): <b>${arNum(n('event'))}</b></li>
       </ul>
       <p class="small muted">لا يظهر أي حدث أو امتداد أو علَم قبل أن يبلغ الشريط سنته.</p></div>`;
   }
@@ -171,7 +172,7 @@ export async function mount(view, ctx = {}) {
     const cap = (T.cap || []).filter(c => c[1] <= y).pop()?.[0] || s.capital;
     const rulers = (T.rul || []).filter(r => r[1] <= y);
     const ach = (s.achievements || []).map((a, i) => [a, T.ach?.[i] ?? s.y1]).filter(a => a[1] <= y);
-    panel.innerHTML = `<button class="btn sm ghost" data-back>→ عودة</button>
+    panel.innerHTML = `<button class="btn sm ghost" data-back>${icon('back')}<span>عودة</span></button>
       <h3><i class="sw" style="--c:${s.color}"></i> ${esc(s.name)}</h3>
       <div class="at-facts"><div><span>${ended ? 'المدة' : 'قامت سنة'}</span><b>${ended ? yearsTxt(s.y0, s.y1) : `${hLabel(s.y0)} (${arNum(gYear(s.y0))} م) — مضى ${arNum(y - s.y0)} سنة`}</b></div>
         <div><span>${ended ? 'العاصمة' : 'العاصمة الآن'}</span><b>${esc(cap)}</b></div><div><span>المؤسس</span><b>${esc(s.founder)}</b></div></div>
@@ -199,7 +200,7 @@ export async function mount(view, ctx = {}) {
         ${dead ? `<h4>الوفاة</h4><p>${esc(it.death)}</p>` : '<p class="small muted">تظهر بقية سيرته كلما تقدّم الشريط الزمني.</p>'}`;
     } else if (it.type === 'battle') {
       body = `<div class="at-facts"><div><span>التاريخ</span><b>${esc(it.date)}</b></div><div><span>المكان</span><b>${esc(it.place)}</b></div></div>
-        <div class="at-vs"><div><span class="muted small">الطرف الأول</span><b>${esc(it.sides[0])}</b><span class="num">${esc(it.numbers[0])}</span></div><div class="mid">⚔</div><div><span class="muted small">الطرف الثاني</span><b>${esc(it.sides[1])}</b><span class="num">${esc(it.numbers[1])}</span></div></div>
+        <div class="at-vs"><div><span class="muted small">الطرف الأول</span><b>${esc(it.sides[0])}</b><span class="num">${esc(it.numbers[0])}</span></div><div class="mid">${icon('battle')}</div><div><span class="muted small">الطرف الثاني</span><b>${esc(it.sides[1])}</b><span class="num">${esc(it.numbers[1])}</span></div></div>
         <h4>سير المعركة</h4>${it.text.map(p => `<p>${esc(p)}</p>`).join('')}
         <h4>النتيجة</h4><p>${esc(it.result)}</p>`;
     } else {
@@ -207,7 +208,7 @@ export async function mount(view, ctx = {}) {
         ${it.text.map(p => `<p>${esc(p)}</p>`).join('')}`;
     }
     const label = { sahabi: 'صحابي', ruler: 'حاكم', commander: 'قائد', scholar: 'عالم', battle: 'غزوة / معركة', event: 'حدث' }[catOf(it)];
-    panel.innerHTML = `<button class="btn sm ghost" data-back>→ عودة</button><div class="badge">${label}</div><h3>${esc(it.name)}</h3>${body}`;
+    panel.innerHTML = `<button class="btn sm ghost" data-back>${icon('back')}<span>عودة</span></button><div class="badge">${label}</div><h3>${esc(it.name)}</h3>${body}`;
     panel.scrollTop = 0;
     render(); revealPanel();
     // تركيز الخريطة على العنصر
@@ -223,9 +224,9 @@ export async function mount(view, ctx = {}) {
   $$('[data-era]').forEach(b => b.onclick = () => setYear(+b.dataset.era));
   let timer = null;
   $('#atPlay').onclick = (e) => {
-    if (timer) { clearInterval(timer); timer = null; e.currentTarget.textContent = '▶ تشغيل الزمن'; return; }
-    e.currentTarget.textContent = '⏸ إيقاف';
-    timer = setInterval(() => { if (st.y >= MAX) { clearInterval(timer); timer = null; $('#atPlay').textContent = '▶ تشغيل الزمن'; return; } setYear(st.y + (st.y < 40 ? 1 : 3)); }, 220);
+    if (timer) { clearInterval(timer); timer = null; e.currentTarget.innerHTML = `${icon('play')}<span>تشغيل الزمن</span>`; return; }
+    e.currentTarget.innerHTML = `${icon('pause')}<span>إيقاف</span>`;
+    timer = setInterval(() => { if (st.y >= MAX) { clearInterval(timer); timer = null; $('#atPlay').innerHTML = `${icon('play')}<span>تشغيل الزمن</span>`; return; } setYear(st.y + (st.y < 40 ? 1 : 3)); }, 220);
   };
   const syncCats = () => $$('#atCats [data-cat]').forEach(b => b.classList.toggle('on', st.cats.includes(b.dataset.cat)));
   $('#atCats').onclick = (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; const k = b.dataset.cat; st.cats = st.cats.includes(k) ? st.cats.filter(x => x !== k) : [...st.cats, k]; save(); syncCats(); render(); };

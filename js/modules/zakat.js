@@ -89,7 +89,7 @@ export async function mount(view) {
         <tr><td>وعاء الزكاة النقدي</td><td><b>${f(base)}</b> ${esc(cur)}</td></tr>
         <tr><td>منه: قيمة الذهب الخالص (${f(pureGold)} غ)</td><td>${f(goldVal)}</td></tr>
         <tr><td>النصاب الحالي</td><td>${f(nisab)} ${esc(cur)}</td></tr>
-        <tr><td>بلغ النصاب؟</td><td>${priced ? (base >= nisab ? '✓ نعم' : '✗ لا') : '—'}</td></tr>
+        <tr><td>بلغ النصاب؟</td><td>${priced ? (base >= nisab ? 'نعم' : 'لا') : '—'}</td></tr>
       </tbody></table>
       <div class="stat-big" style="margin:12px 0">${f(due)} <small style="font-size:18px">${esc(cur)}</small></div>
       <p class="muted small">زكاة الأثمان وعروض التجارة (2.5%)</p>

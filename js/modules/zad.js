@@ -1,10 +1,11 @@
 // =====================================================================
-//  زاد يومي — خطة الطاعات اليومية: مهام مقترحة ومخصصة، علامة إنجاز ✓،
+//  زاد يومي — خطة الطاعات اليومية: مهام مقترحة ومخصصة، علامة إنجاز،
 //  ونسبة الإتمام، وسلسلة الأيام المتتالية، وسجل الأسبوع. (اسم أصلي لمشكاة الهدى)
 // =====================================================================
 import { store, $, $$, esc, arNum, todayKey, toast, modal } from '../core/util.js';
+import { icon } from '../core/icons.js';
 
-const SLOTS = [['fajr', 'الفجر والصباح', '🌅'], ['day', 'النهار', '☀'], ['eve', 'المساء', '🌇'], ['night', 'الليل', '🌙'], ['any', 'في أي وقت', '✦']];
+const SLOTS = [['fajr', 'الفجر والصباح', 'sunrise'], ['day', 'النهار', 'sun'], ['eve', 'المساء', 'sunset'], ['night', 'الليل', 'moon'], ['any', 'في أي وقت', 'sparkle']];
 const SUGGESTED = [
   { id: 'fajr', s: 'fajr', t: 'صلاة الفجر في وقتها', d: '«من صلى الصبح فهو في ذمة الله» (مسلم).', link: '#times' },
   { id: 'sabah', s: 'fajr', t: 'أذكار الصباح', d: 'من حين يطلع الفجر إلى ارتفاع الشمس.', link: '#azkar-sabah' },
@@ -67,23 +68,23 @@ export async function mount(view) {
     const n = on.filter(t => done.includes(t.id)).length, pct = on.length ? Math.round(n / on.length * 100) : 0;
     const C = 2 * Math.PI * 52;
     view.innerHTML = `
-    <div class="page-head"><h1>زاد يومي</h1><p>خطتك اليومية من الطاعات: ضع علامة ✓ على ما أنجزت، وتابع تقدّمك يوماً بعد يوم.</p></div>
+    <div class="page-head"><h1>زاد يومي</h1><p>خطتك اليومية من الطاعات: ضع علامة على ما أنجزت، وتابع تقدّمك يوماً بعد يوم.</p></div>
     <section class="zd-top card">
       <div class="zd-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="trk"/><circle cx="60" cy="60" r="52" class="prg" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - pct / 100)}"/></svg><div><b>${arNum(pct)}٪</b><small>${arNum(n)} من ${arNum(on.length)}</small></div></div>
       <div class="zd-meta">
-        <div class="zd-streak">🔥 <b>${arNum(streak())}</b> ${streak() === 1 ? 'يوم' : 'أيام'} متتالية</div>
+        <div class="zd-streak">${icon('flame')} <b>${arNum(streak())}</b> ${streak() === 1 ? 'يوم' : 'أيام'} متتالية</div>
         <div class="zd-week">${week().map(w => `<div class="zd-day ${w.k === day ? 'today' : ''}"><i style="height:${Math.max(4, w.pct)}%"></i><small>${esc(w.label)}</small></div>`).join('')}</div>
         <p class="small muted">${pct === 100 ? 'أتممت خطة اليوم — تقبّل الله منك.' : pct >= 50 ? 'أحسنت، واصل.' : '«أحب الأعمال إلى الله أدومها وإن قلّ» (البخاري ومسلم).'}</p>
       </div>
     </section>
     ${SLOTS.map(([sid, sname, ic]) => { const list = on.filter(t => (t.s || 'any') === sid); return list.length ? `
-      <section class="zd-slot"><h3><span>${ic}</span> ${esc(sname)}</h3>
+      <section class="zd-slot"><h3><span>${icon(ic)}</span> ${esc(sname)}</h3>
         ${list.map(t => { const ok = done.includes(t.id); return `<label class="zd-task ${ok ? 'done' : ''}">
-          <input type="checkbox" data-id="${esc(t.id)}" ${ok ? 'checked' : ''}><span class="zd-check" aria-hidden="true">✓</span>
+          <input type="checkbox" data-id="${esc(t.id)}" ${ok ? 'checked' : ''}><span class="zd-check" aria-hidden="true">${icon('check')}</span>
           <span class="zd-txt"><b>${esc(t.t)}</b>${t.d ? `<small>${esc(t.d)}</small>` : ''}</span>
           ${t.link ? `<a class="btn sm ghost" href="${t.link}">فتح</a>` : ''}</label>`; }).join('')}
       </section>` : ''; }).join('')}
-    <div class="row" style="margin-top:14px"><button class="btn primary" id="zdAdd">＋ أضف مهمة</button><button class="btn" id="zdManage">تخصيص المهام</button></div>`;
+    <div class="row" style="margin-top:14px"><button class="btn primary" id="zdAdd">${icon('plus')}<span>أضف مهمة</span></button><button class="btn" id="zdManage">تخصيص المهام</button></div>`;
     $$('input[data-id]', view).forEach(cb => cb.onchange = () => {
       const id = cb.dataset.id, arr = st.days[day];
       if (cb.checked) { if (!arr.includes(id)) arr.push(id); try { navigator.vibrate?.(15); } catch {} } else st.days[day] = arr.filter(x => x !== id);

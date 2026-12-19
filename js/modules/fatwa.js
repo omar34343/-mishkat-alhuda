@@ -6,6 +6,7 @@
 import { CONFIG } from '../config.js';
 import { remote, store, $, $$, esc, normAr, toast } from '../core/util.js';
 import { t } from '../core/i18n.js';
+import { icon } from '../core/icons.js';
 
 const STOP = new Set('ما ماذا هل كيف لماذا متى اين أين من في على عن الى إلى ان أن إن او أو ثم مع هذا هذه ذلك تلك التي الذي الذين انا أنا انت نحن هو هي عندي لدي لي له لها كان يكون صار اريد أريد ابغى أبغى ياشيخ يا شيخ سؤال اسأل أسأل عن حكم يجوز يجوز؟ جائز شرعا شرعاً بعض كل جدا جداً قد لقد لا لم لن ما زال وما ولا وهل فهل اذا إذا لو حتى بعد قبل عند'.split(/\s+/).map(normAr));
 // مرادفات وصيغ شائعة لتوسيع الاستعلام دلالياً
@@ -63,7 +64,7 @@ export async function mount(view) {
     if (!CONFIG.fatwaProxy) {
       box.innerHTML = `<div class="card"><h3>البحث المباشر في موقع الشيخ</h3>
         <p>لم يُفعَّل خادم الوكيل بعد (ملف <code>worker/fatwa-proxy.js</code>)؛ لذا تُفتح نتائج البحث في الموقع مباشرة:</p>
-        <div class="row"><a class="btn primary" target="_blank" rel="noopener" href="${google}">ابحث في فتاوى ابن باز ↗</a>
+        <div class="row"><a class="btn primary" target="_blank" rel="noopener" href="${google}"><span>ابحث في فتاوى ابن باز</span>${icon('external')}</a>
         ${queries.slice(1).map(q => `<a class="chip" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent('site:binbaz.org.sa/fatwas ' + q)}">${esc(q)}</a>`).join('')}</div>
         <p class="small muted">بعد نشر العامل ووضع رابطه في <code>js/config.js</code> ستظهر الفتاوى هنا مباشرة بالسؤال والجواب والمصدر.</p></div>`;
       return;
@@ -79,11 +80,11 @@ export async function mount(view) {
           <h3 style="color:var(--primary)">${esc(r.title)}</h3>
           ${r.question ? `<p><b>السؤال:</b> ${esc(r.question)}</p>` : ''}
           <details><summary class="btn sm">الجواب</summary><p class="tafsir-text">${esc(r.answer)}</p></details>
-          <div class="row small" style="margin-top:8px"><span class="badge">صلة: ${'●'.repeat(Math.min(5, r.s))}${'○'.repeat(Math.max(0, 5 - r.s))}</span>
-            <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('source'))}: binbaz.org.sa ↗</a></div>
-        </article>`).join('') : `<div class="card">لم نجد نتائج مطابقة. <a target="_blank" rel="noopener" href="${google}">جرّب البحث في الموقع مباشرة ↗</a></div>`;
+          <div class="row small" style="margin-top:8px"><span class="badge rel" aria-label="درجة الصلة ${r.s} من 5">صلة: <span class="dots">${Array.from({ length: 5 }, (_, i) => `<i class="${i < r.s ? 'on' : ''}"></i>`).join('')}</span></span>
+            <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('source'))}: binbaz.org.sa ${icon('external')}</a></div>
+        </article>`).join('') : `<div class="card">لم نجد نتائج مطابقة. <a target="_blank" rel="noopener" href="${google}">جرّب البحث في الموقع مباشرة ${icon('external')}</a></div>`;
     } catch {
-      box.innerHTML = `<div class="warn">${esc(t('offlineNote'))}. <a target="_blank" rel="noopener" href="${google}">افتح البحث في الموقع ↗</a></div>`;
+      box.innerHTML = `<div class="warn">${esc(t('offlineNote'))}. <a target="_blank" rel="noopener" href="${google}">افتح البحث في الموقع ${icon('external')}</a></div>`;
     }
   };
   $('#fForm').onsubmit = (e) => { e.preventDefault(); run($('#fQ').value); };

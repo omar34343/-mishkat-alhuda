@@ -4,6 +4,7 @@
 // =====================================================================
 import { local, $, $$, esc, arNum, modal, copy, toast, normAr, debounce } from '../core/util.js';
 import { t, lang } from '../core/i18n.js';
+import { icon } from '../core/icons.js';
 
 const SHARH = ['النية أساس قبول العمل؛ فلا يُقبل عمل إلا بالإخلاص لله، ويُثاب المرء على ما نواه.',
   'بيان مراتب الدين الثلاث: الإسلام والإيمان والإحسان، مع شيء من أمارات الساعة.',
@@ -54,7 +55,7 @@ export async function mount(view) {
   const items = await local('hadith/nawawi.json');
   const trk = TR_KEY[lang()] || (lang() === 'ar' ? null : 'eng');
   view.innerHTML = `
-  <div class="page-head"><h1>الأربعون النووية</h1><p><a href="#search">← ${esc(t('searchAll'))} في جميع كتب الحديث والآيات</a> • للإمام النووي — نصوص مشكولة بتخريجها، مع شرح مبسّط وترجمة، وبطاقة دعوية لكل حديث</p></div>
+  <div class="page-head"><h1>الأربعون النووية</h1><p><a href="#search">${esc(t('searchAll'))} في جميع كتب الحديث والآيات</a> • للإمام النووي — نصوص مشكولة بتخريجها، مع شرح مبسّط وترجمة، وبطاقة دعوية لكل حديث</p></div>
   <div class="row" style="margin-bottom:12px"><input type="search" id="hSearch" placeholder="${esc(t('search'))}…" style="flex:1">
     <select id="hTr" style="width:auto"><option value="">بدون ترجمة</option><option value="eng">English</option><option value="fra">Français</option><option value="tur">Türkçe</option><option value="ben">বাংলা</option></select></div>
   <div id="hList" class="grid" style="grid-template-columns:1fr"></div>
@@ -128,7 +129,7 @@ export async function shareCard({ text, src, quran = false }) {
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const url = URL.createObjectURL(blob);
   const m = modal('بطاقة دعوية', `<img src="${url}" alt="بطاقة" style="width:100%;border-radius:14px">
-    <div class="row" style="margin-top:12px"><a class="btn primary" href="${url}" download="mishkat-card.png">⤓ ${esc(t('download'))}</a>
+    <div class="row" style="margin-top:12px"><a class="btn primary" href="${url}" download="mishkat-card.png">${icon('download')}<span>${esc(t('download'))}</span></a>
     <button class="btn" id="shBtn">مشاركة</button><button class="btn" id="cpBtn">نسخ النص</button></div>`);
   $('#cpBtn', m.el).onclick = () => copy(`${text}\n— ${src}`);
   $('#shBtn', m.el).onclick = async () => {

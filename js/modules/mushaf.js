@@ -8,6 +8,7 @@ import { Q, $, $$, esc, arNum, store, clamp, remote, modal, copy, toast, local }
 import { t, langInfo, LANGS } from '../core/i18n.js';
 import * as P from '../core/player.js';
 import { SR, createReciter, tick } from '../core/recite.js';
+import { icon } from '../core/icons.js';
 
 // التفاسير العربية المتاحة (spa5k/tafsir_api) — الميسر محلي للعمل دون اتصال
 const TAFASIR = [
@@ -65,15 +66,15 @@ export async function mount(view, ctx) {
   view.innerHTML = `
   <div class="page-head"><h1>${esc(t('mushaf'))}</h1><p>مصحف المدينة النبوية — طبعة مجمع الملك فهد لطباعة المصحف الشريف (رواية حفص عن عاصم)</p></div>
   <div class="mbar" role="toolbar" aria-label="أدوات المصحف">
-    <button class="mb-btn" id="tPrev" aria-label="${esc(t('prev'))}" title="${esc(t('prev'))}">→</button>
+    <button class="mb-btn" id="tPrev" aria-label="${esc(t('prev'))}" title="${esc(t('prev'))}">${icon('prev')}</button>
     <button class="mb-title" id="mGoto" aria-expanded="false" aria-haspopup="true">
-      <b id="mSurahName"></b><small id="mInfo"></small><span class="mb-caret">▾</span></button>
-    <button class="mb-btn" id="tNext" aria-label="${esc(t('next'))}" title="${esc(t('next'))}">←</button>
+      <b id="mSurahName"></b><small id="mInfo"></small><span class="mb-caret">${icon('caret')}</span></button>
+    <button class="mb-btn" id="tNext" aria-label="${esc(t('next'))}" title="${esc(t('next'))}">${icon('next')}</button>
     <span class="spacer"></span>
-    <button class="mb-btn" id="mRecite" title="التسميع داخل المصحف" aria-label="التسميع داخل المصحف" aria-pressed="false">🎙</button>
-    <button class="mb-btn" id="mFull" title="المصحف الكامل على الشاشة" aria-label="المصحف الكامل على الشاشة" aria-pressed="false">⛶</button>
-    <button class="mb-btn primary" id="mPlayPage" title="تشغيل الصفحة" aria-label="تشغيل الصفحة">▶</button>
-    <button class="mb-btn" id="mMore" aria-expanded="false" aria-haspopup="true" title="${esc(t('more'))}" aria-label="${esc(t('more'))}">⋯</button>
+    <button class="mb-btn" id="mRecite" title="التسميع داخل المصحف" aria-label="التسميع داخل المصحف" aria-pressed="false">${icon('mic')}</button>
+    <button class="mb-btn" id="mFull" title="المصحف الكامل على الشاشة" aria-label="المصحف الكامل على الشاشة" aria-pressed="false">${icon('expand')}</button>
+    <button class="mb-btn primary" id="mPlayPage" title="تشغيل الصفحة" aria-label="تشغيل الصفحة">${icon('play')}</button>
+    <button class="mb-btn" id="mMore" aria-expanded="false" aria-haspopup="true" title="${esc(t('more'))}" aria-label="${esc(t('more'))}">${icon('more')}</button>
     <div class="mb-pop" id="popGoto" hidden>
       <h4>الانتقال إلى</h4>
       <label class="field">${esc(t('surah'))}<select id="mSurah">${meta.surahs.map(s => `<option value="${s.n}">${arNum(s.n)}. ${esc(s.ar)}</option>`).join('')}</select></label>
@@ -88,15 +89,15 @@ export async function mount(view, ctx) {
       <label class="switch"><input type="checkbox" id="mSide"> لوحة التفسير والترجمة</label>
       <h4>${esc(t('reciter'))}</h4>
       <select id="mRec">${P.reciters.map(r => `<option value="${r.id}" ${r.id === P.currentReciter() ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
-      <button class="btn" id="mFocus" style="width:100%;margin-top:10px">◎ ${esc(t('focus'))}</button>
+      <button class="btn" id="mFocus" style="width:100%;margin-top:10px">${icon('focus')}<span>${esc(t('focus'))}</span></button>
     </div>
   </div>
   <div class="mushaf-wrap ${st.side ? '' : 'no-side'}" id="mWrap">
     <div>
       <div class="book" id="book">
-        <button class="book-nav next" id="bNext" aria-label="${esc(t('next'))}">‹</button>
+        <button class="book-nav next" id="bNext" aria-label="${esc(t('next'))}">${icon('next')}</button>
         <div class="spread" id="spread"></div>
-        <button class="book-nav prev" id="bPrev" aria-label="${esc(t('prev'))}">›</button>
+        <button class="book-nav prev" id="bPrev" aria-label="${esc(t('prev'))}">${icon('prev')}</button>
       </div>
       <p class="small muted mhint">اسحب لتقليب الصفحة كالمصحف الورقي، واضغط أي كلمة لعرض تفسير آيتها.</p>
     </div>
@@ -106,11 +107,11 @@ export async function mount(view, ctx) {
     <div class="rc-stats"><span class="rc-time" id="rcTime"><i class="rc-dot"></i>٠٠:٠٠</span><span class="rc-err" id="rcErrs">الأخطاء ٠</span><span class="small muted" id="rcState"></span></div>
     <div class="rc-ctrl">
       <button class="rc-btn" id="rcMistakes" title="قائمة الأخطاء">أخطاء</button>
-      <button class="rc-btn" id="rcPeek" title="إظهار/إخفاء النص" aria-pressed="false">👁</button>
-      <button class="rc-btn" id="rcBack" title="رجوع آية">›</button>
-      <button class="rc-btn" id="rcFwd" title="تقدّم آية">‹</button>
+      <button class="rc-btn" id="rcPeek" title="إظهار/إخفاء النص" aria-pressed="false">${icon('eye')}</button>
+      <button class="rc-btn" id="rcBack" title="رجوع آية" aria-label="رجوع آية">${icon('prev')}</button>
+      <button class="rc-btn" id="rcFwd" title="تقدّم آية" aria-label="تقدّم آية">${icon('next')}</button>
       <button class="rc-mic" id="rcMic" aria-label="ابدأ التسميع"><span></span></button>
-      <button class="rc-btn" id="rcExit" title="إنهاء التسميع">✕</button>
+      <button class="rc-btn" id="rcExit" title="إنهاء التسميع" aria-label="إنهاء التسميع">${icon('x')}</button>
     </div>
   </div>`;
 
@@ -311,14 +312,14 @@ export async function mount(view, ctx) {
     side.innerHTML = `
       <div class="sheet-grip" aria-hidden="true"></div>
       <div class="row"><b>${esc(sur.ar)} : ${arNum(a)}</b><span class="spacer"></span>
-        <button class="btn sm" id="sPrevA" aria-label="الآية السابقة">‹</button><button class="btn sm" id="sNextA" aria-label="الآية التالية">›</button>
-        <button class="btn sm ghost sheet-x" id="sClose" aria-label="إغلاق">✕</button></div>
+        <button class="btn sm" id="sPrevA" aria-label="الآية السابقة">${icon('prev')}</button><button class="btn sm" id="sNextA" aria-label="الآية التالية">${icon('next')}</button>
+        <button class="btn sm ghost sheet-x" id="sClose" aria-label="إغلاق">${icon('x')}</button></div>
       <div class="ayah-box" style="margin:8px 0">${esc(uth[s - 1][a - 1])} ﴿${arNum(a)}﴾</div>
       <div class="row" style="margin-bottom:8px">
-        <button class="btn sm primary" id="sPlay">▶ ${esc(t('play'))}</button>
+        <button class="btn sm primary" id="sPlay">${icon('play')}<span>${esc(t('play'))}</span></button>
         <button class="btn sm" id="sCopy">نسخ</button><button class="btn sm" id="sCard">بطاقة</button>
-        <button class="btn sm" id="sBm">☆ علامة</button>
-        <button class="btn sm ${isG ? 'on-green' : ''}" id="sGreen" aria-pressed="${isG}">${isG ? '✓ ملوّنة بالأخضر' : '🟩 تلوين بالأخضر'}</button></div>
+        <button class="btn sm" id="sBm">${icon('bookmark')}<span>علامة</span></button>
+        <button class="btn sm ${isG ? 'on-green' : ''}" id="sGreen" aria-pressed="${isG}">${isG ? `${icon('check')}<span>ملوّنة بالأخضر</span>` : `${icon('paint')}<span>تلوين بالأخضر</span>`}</button></div>
       <div class="row small" id="sGreenRange" style="margin-bottom:8px"><span class="muted">تلوين مقطع: من هذه الآية إلى آية</span><input type="number" id="sGTo" min="${a}" max="${sur.ayahs}" value="${Math.min(sur.ayahs, a + 4)}" style="width:80px"><button class="btn sm" id="sGGo">لوّن المقطع</button><button class="btn sm ghost" id="sGClr">إزالة تلوين السورة</button></div>
       <div class="tabs">${tabs.map(([id, n]) => `<button data-tab="${id}" class="${st.tab === id ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
       <div id="sBody"></div>`;
@@ -398,10 +399,10 @@ export async function mount(view, ctx) {
         <label class="field">تكرار المدى<input type="number" id="rcRR" min="1" max="20" value="${store.get('rcRR', 1)}"></label>
       </div>
       <div class="row" style="margin-top:10px">
-        <button class="btn primary" id="rcGo">▶ تشغيل المدى</button>
+        <button class="btn primary" id="rcGo">${icon('play')}<span>تشغيل المدى</span></button>
         <button class="btn" id="rcSurah">السورة كاملة</button>
       </div>
-      <p class="small muted">التلاوات من EveryAyah (آية آية) وMP3Quran (سور كاملة). يمكن تحميل الملف الجاري من زر ⤓ في شريط المشغل.</p>`;
+      <p class="small muted">التلاوات من EveryAyah (آية آية) وMP3Quran (سور كاملة). يمكن تحميل الملف الجاري من زر التحميل في شريط المشغل.</p>`;
   }
   function bindReciter(root, s = sel?.s || 1) {
     $('#rcSel', root).onchange = e => P.setReciter(e.target.value);

@@ -187,56 +187,22 @@ def relax_boundary(ob, it=12):
     bm.free()
 
 
-def head(skin_m, hair_m, beard=True):
-    hd = prim('sphere', 'Head', skin_m, loc=tuple(HC), scale=tuple(HR), segments=72, ring_count=54)
+def head(skin_m, hair_m, beard=False):
+    """رأس بلا ملامح وجه (بلا عينين ولا أنف ولا فم ولا حاجبين ولا لحية) — شكل عام فقط."""
+    hd = prim('sphere', 'Head', skin_m, loc=tuple(HC), scale=tuple(HR), segments=48, ring_count=32)
     for v in hd.data.vertices:
         p = v.co
         rel = (p.z - HC.z) / HR.z
-        if rel < -0.15:  # الفك يضيق للأسفل
+        if rel < -0.15:  # الفك يضيق قليلاً للأسفل ليبقى شكل الرأس طبيعياً
             k = (-rel - 0.15) / 0.85
-            p.x *= 1 - 0.30 * k ** 1.2
-            if p.y > 0.02:
-                p.y += 0.010 * k
-        if p.y < -0.03 and rel > -0.4:  # مؤخرة الرأس
-            p.y -= 0.012 * (1 - abs(rel))
-        if p.y > 0.0:
-            p.y += face_disp(p.x, p.y, p.z) * min(1.0, p.y / 0.05)
+            p.x *= 1 - 0.22 * k ** 1.2
+        if p.y < -0.03 and rel > -0.4:
+            p.y -= 0.01 * (1 - abs(rel))
     smooth(hd)
-    eye_w = mat('EyeWhite', (0.86, 0.84, 0.80, 1), 0.25)
-    eye_i = mat('EyeIris', (0.10, 0.06, 0.04, 1), 0.15)
-    lip_m = mat('Lip', (0.66, 0.42, 0.38, 1), 0.45)
-    parts = [hd]
-    for s in (-1, 1):
-        c = surf(s * 0.031, 1.712)
-        parts.append(prim('sphere', f'EyeW{s}', eye_w, loc=(c.x, c.y - 0.009, c.z), scale=(0.0125, 0.0105, 0.0085), segments=16, ring_count=10))
-        parts.append(prim('sphere', f'EyeI{s}', eye_i, loc=(c.x, c.y + 0.0005, c.z), scale=(0.0055, 0.0025, 0.0055), segments=12, ring_count=8))
-        ears = prim('sphere', f'Ear{s}', skin_m, loc=(s * 0.084, 0.0, 1.700), rot=(0, 0, s * 0.25), scale=(0.010, 0.024, 0.034), segments=16, ring_count=10)
-        parts.append(ears)
-    c = surf(0, 1.644)
-    parts.append(prim('sphere', 'Lips', lip_m, loc=(c.x, c.y - 0.006, c.z), scale=(0.017, 0.006, 0.0045), segments=16, ring_count=8))
-    for o in parts:
-        smooth(o)
-    head_ob = join(parts, 'Head')
-    # الشعر والحاجبان واللحية: أغلفة مأخوذة من سطح الرأس
-    src = hd_src = head_ob
-    hair = shell_from(src, 'Hair', hair_m, 0.004, lambda c: (c.z > 1.745 and c.y < 0.075) or (c.z > 1.66 and c.y < -0.03) or (c.z > 1.70 and 0.072 < abs(c.x) < 0.079 and c.y < 0.04), solid=0.006)
+    head_ob = join([hd], 'Head')
+    hair = shell_from(head_ob, 'Hair', hair_m, 0.004, lambda c: (c.z > 1.745 and c.y < 0.06) or (c.z > 1.66 and c.y < -0.03), solid=0.006)
     relax_boundary(hair)
-    brow = shell_from(src, 'Brows', hair_m, 0.002, lambda c: c.y > 0.07 and 1.728 < c.z < 1.742 and 0.013 < abs(c.x) < 0.052, solid=0.003)
-    out_hair = join([hair, brow], 'Hair')
-    out = [head_ob, out_hair]
-    if beard:
-        def bk(c):
-            if c.z > 1.684 or c.y < -0.012:
-                return False
-            if c.z > 1.655 and abs(c.x) < 0.06 and c.y > 0.05:   # الوجنتان والأنف بلا شعر
-                return abs(c.x) < 0.028 and c.z < 1.662              # الشارب
-            if abs(c.x) < 0.024 and 1.634 < c.z < 1.655 and c.y > 0.08:  # الفم مكشوف
-                return False
-            return True
-        b = shell_from(src, 'Beard', hair_m, 0.003, bk, solid=0.005)
-        relax_boundary(b)
-        out.append(b)
-    return out
+    return [head_ob, hair]
 
 
 def shell_from(src, name, m, offset, keep, solid=0.004):
@@ -489,11 +455,9 @@ def build():
     body = skin_mesh('Body', N, E, sub=2)
     body.data.materials.append(m_skin)
     uv_box(body, 3)
-    parts = head(m_skin, m_hair, beard=True)
-    head_m, hair_m, beard_m = parts
-    beard_m.name = 'Beard'
+    head_m, hair_m = head(m_skin, m_hair)
     bind(body, rig, auto=True)
-    for o in (head_m, hair_m, beard_m):
+    for o in (head_m, hair_m):
         bind(o, rig, auto=False, allow=lambda p: ['neck'])
 
     # ---------- الثوب (ملابس الصلاة)
@@ -586,7 +550,7 @@ def build():
 
     # إخفاء ما لا يلزم افتراضياً يتم داخل التطبيق؛ هنا نصدّر كل شيء
     body_parts = split_body(body)
-    objs = [rig] + body_parts + [head_m, hair_m, beard_m, thobe, cap, izar, rida, rida_i, sand, cup] + crowd
+    objs = [rig] + body_parts + [head_m, hair_m, thobe, cap, izar, rida, rida_i, sand, cup] + crowd
     for o in objs:
         o.select_set(True)
     export('person.glb', objs, animations=False, skins=True)

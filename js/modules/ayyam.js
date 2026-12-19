@@ -4,6 +4,7 @@
 // =====================================================================
 import { $, esc, arNum } from '../core/util.js';
 import { DAYS, MONTHS } from '../data/ayyam.js';
+import { icon } from '../core/icons.js';
 
 // اليوم والشهر والسنة الهجرية (تقويم أم القرى) لتاريخ ميلادي
 export function hijriParts(date = new Date()) {
@@ -29,9 +30,9 @@ export async function mount(view) {
   view.innerHTML = `
   <div class="page-head"><h1>ذاكرة الأيام</h1><p>ما وقع في مثل هذا اليوم والشهر من أحداث السيرة والتاريخ الإسلامي، بالتقويم الهجري.</p></div>
   <div class="ay-bar card">
-    <button class="mb-btn" id="ayPrev" aria-label="اليوم السابق">→</button>
+    <button class="mb-btn" id="ayPrev" aria-label="اليوم السابق">${icon('prev')}</button>
     <div class="ay-date"><b id="ayDate"></b><small id="ayToday"></small></div>
-    <button class="mb-btn" id="ayNext" aria-label="اليوم التالي">←</button>
+    <button class="mb-btn" id="ayNext" aria-label="اليوم التالي">${icon('next')}</button>
     <select id="ayMonth" aria-label="الشهر">${MONTHS.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join('')}</select>
     <button class="btn sm" id="ayNow">اليوم</button>
   </div>
@@ -43,7 +44,7 @@ export async function mount(view) {
       <div class="ay-year">${e.y == null ? '<span>مناسبة سنوية</span>' : `<b>${yLabel(e.y)}</b>${ago > 0 ? `<small>قبل ${arNum(ago)} سنة هجرية</small>` : ''}`}</div>
       <h3>${esc(e.t)}</h3><p>${esc(e.x)}</p>
       ${e.note ? `<p class="ay-note">${esc(e.note)}</p>` : ''}
-      ${e.ref ? `<a class="btn sm ghost" href="#atlas-${e.ref}">عرض على الخريطة التاريخية ←</a>` : ''}
+      ${e.ref ? `<a class="btn sm ghost" href="#atlas-${e.ref}">${icon('atlas')}<span>عرض على الخريطة التاريخية</span></a>` : ''}
     </article>`;
   }
   function render() {

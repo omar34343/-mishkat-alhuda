@@ -8,6 +8,7 @@ import { t } from '../core/i18n.js';
 import * as P from '../core/player.js';
 
 import { SR, createReciter, tick, unlockAudio } from '../core/recite.js';
+import { icon } from '../core/icons.js';
 
 export async function mount(view) {
   const [meta, pages, pj, uth, simple] = await Promise.all([Q.meta(), Q.pages(), Q.pagejuz(), Q.uthmani(), Q.simple()]);
@@ -120,7 +121,7 @@ export async function mount(view) {
       <section class="tq-prompt">
         <div class="tq-label">ابدأ من قوله تعالى</div>
         <div class="tq-lead quran">${esc(lead)} …</div>
-        <button class="btn sm ghost" id="qHear">▶ اسمع المطلع</button>
+        <button class="btn sm ghost" id="qHear">${icon('play')}<span>اسمع المطلع</span></button>
       </section>
       <section class="tq-mic">
         <button class="mic-btn" id="qMic" aria-label="ابدأ أو أوقف الاستماع"><svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a.9.9 0 1 0-1.8 0 4.2 4.2 0 0 1-8.4 0 .9.9 0 1 0-1.8 0 6 6 0 0 0 5.1 5.93V20H8.6a.9.9 0 1 0 0 1.8h6.8a.9.9 0 1 0 0-1.8h-2.5v-2.57A6 6 0 0 0 18 11.5Z"/></svg></button>
@@ -133,7 +134,7 @@ export async function mount(view) {
         <button class="btn" id="qReveal">إظهار النص</button>
         <button class="btn" id="qSkip">تخطَّ</button>
         <span class="spacer"></span>
-        <button class="btn primary" id="qNext">${quiz.i < quiz.qs.length - 1 ? t('next') : 'النتيجة'} ←</button>
+        <button class="btn primary" id="qNext"><span>${quiz.i < quiz.qs.length - 1 ? t('next') : 'النتيجة'}</span>${icon('next')}</button>
       </footer>
       <div id="qSelf" class="row" style="margin-top:10px" hidden>
         <span class="muted small">قيّم تسميعك:</span><button class="btn sm" data-self="1">أتقنت</button><button class="btn sm" data-self="0.7">أخطاء يسيرة</button><button class="btn sm" data-self="0.3">لم أحفظ جيداً</button>

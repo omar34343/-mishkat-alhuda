@@ -6,6 +6,7 @@
 import { local, store, $, $$, esc, arNum, normAr, debounce, toast } from '../core/util.js';
 import { t } from '../core/i18n.js';
 import * as P from '../core/player.js';
+import { icon } from '../core/icons.js';
 
 export async function mount(view, ctx) {
   const index = await local('mutun/index.json');
@@ -25,7 +26,7 @@ function renderIndex(view, index) {
       <h3 style="color:var(--primary)">${esc(m.title)}</h3><p class="muted small" style="margin:0">${esc(m.full)}</p>
       <p class="small" style="margin:.4em 0">${esc(m.author)}</p>
       <span class="badge">${arNum(m.count)} ${m.kind === 'poem' ? 'بيتاً' : m.kind === 'hadith' ? 'حديثاً' : 'فقرة'}</span>
-      ${m.readers?.length ? `<span class="badge">♪ ${esc(m.readers.join(' • '))}</span>` : ''}
+      ${m.readers?.length ? `<span class="badge ico-l">${icon('music')}${esc(m.readers.join(' • '))}</span>` : ''}
     </a>`).join('')}</div>`).join('')}`;
 }
 
@@ -37,34 +38,34 @@ function renderMatn(view, m) {
   let n = 0;
   const body = m.kind === 'poem'
     ? m.sections.map((s, si) => `<section id="sec${si}" class="msec" data-sec="${si}">
-        <div class="msec-head"><h3>${esc(s.title)}</h3><button class="btn sm ghost" data-playsec="${si}" hidden>▶ استمع للباب</button></div>
+        <div class="msec-head"><h3>${esc(s.title)}</h3><button class="btn sm ghost" data-playsec="${si}" hidden>${icon('play')}<span>استمع للباب</span></button></div>
         ${s.verses.map(([a, b]) => { n++; const sh = m.sharh?.v?.[n]; return `<div class="verse ${sh ? 'has-sharh' : ''}" data-i="${n}" ${sh ? 'tabindex="0" role="button" aria-label="البيت ' + n + ' — اضغط لعرض شرحه"' : ''}><span class="n">${arNum(n)}</span><span class="h1">${esc(a)}</span><span class="h2">${esc(b)}</span>${sh ? '<span class="sh-tag" aria-hidden="true">شرح</span>' : ''}</div>${sh ? `<div class="sharh-card" data-for="${n}" hidden><div class="sh-head"><span class="sh-badge">البيت ${arNum(n)}</span></div><div class="sh-verse"><span>${esc(a)}</span><span>${esc(b)}</span></div><div class="sh-body"><span class="sh-lbl">الشرح</span><p>${esc(sh)}</p></div></div>` : ''}`; }).join('')}</section>`).join('')
     : `<div class="prose">${m.paras.map((p, i) => `<p data-i="${i + 1}">${esc(p)}</p>`).join('')}</div>`;
 
   view.innerHTML = `
   <div class="page-head"><h1>${esc(m.title)}</h1><p>${esc(m.full)} — ${esc(m.author)}</p></div>
   <div class="card mplayer" id="mp">
-    <div class="row"><b>الاستماع</b><span class="spacer"></span><a class="btn sm ghost" href="#mutun">→ ${esc(t('mutun'))}</a></div>
+    <div class="row"><b>الاستماع</b><span class="spacer"></span><a class="btn sm ghost" href="#mutun">${icon('back')}<span>${esc(t('mutun'))}</span></a></div>
     <div class="chips" id="mpReaders">${m.audio.map((a, i) => `<button class="chip" data-r="${i}">${esc(a.reader)}</button>`).join('')}</div>
     <select id="mpTrack" aria-label="المقطع"></select>
     <div class="mp-ctrl">
-      <button class="mb-btn" id="mpPrev" title="المقطع السابق" aria-label="المقطع السابق">⏮</button>
-      <button class="mb-btn primary mp-main" id="mpPlay" aria-label="تشغيل">▶</button>
-      <button class="mb-btn" id="mpNext" title="المقطع التالي" aria-label="المقطع التالي">⏭</button>
-      <button class="mb-btn" id="mpLoop" title="تكرار المقطع" aria-label="تكرار المقطع" aria-pressed="false">🔁</button>
+      <button class="mb-btn" id="mpPrev" title="المقطع السابق" aria-label="المقطع السابق">${icon('skipPrev')}</button>
+      <button class="mb-btn primary mp-main" id="mpPlay" aria-label="تشغيل">${icon('play')}</button>
+      <button class="mb-btn" id="mpNext" title="المقطع التالي" aria-label="المقطع التالي">${icon('skipNext')}</button>
+      <button class="mb-btn" id="mpLoop" title="تكرار المقطع" aria-label="تكرار المقطع" aria-pressed="false">${icon('repeat')}</button>
       <select id="mpRate" aria-label="السرعة" style="width:auto"><option value=".75">×0.75</option><option value="1">×1</option><option value="1.25">×1.25</option><option value="1.5">×1.5</option></select>
     </div>
     <div class="mp-prog"><span id="mpCur">0:00</span><input type="range" id="mpSeek" min="0" max="1000" value="0" aria-label="الموضع"><span id="mpDur">0:00</span></div>
     <div class="small muted" id="mpStatus"></div>
   </div>
-  ${m.sharh ? `<div class="card sharh-bar"><div class="row"><b>📖 شرح ${esc(m.title)}</b><span class="small muted">${esc(m.sharh.scope)} اضغط على أي بيت يحمل علامة «شرح» لعرض شرحه.</span><span class="spacer"></span>
+  ${m.sharh ? `<div class="card sharh-bar"><div class="row"><b class="ico-l">${icon('book')}شرح ${esc(m.title)}</b><span class="small muted">${esc(m.sharh.scope)} اضغط على أي بيت يحمل علامة «شرح» لعرض شرحه.</span><span class="spacer"></span>
     <label class="switch"><input type="checkbox" id="shAll"> <span>الشرح المتسلسل (إظهار الشرح تحت كل بيت)</span></label></div></div>` : ''}
   ${m.id === 'shatibiyya' ? rumuzPanel() : ''}
   <div class="card" style="margin:12px 0">
     <div class="row">
       ${m.kind === 'poem' ? `<select id="mtSec" style="width:auto;max-width:260px">${m.sections.map((s, i) => `<option value="${i}">${esc(s.title)}</option>`).join('')}</select>
       <div class="chips" id="mtHide"><button class="chip" data-h="0">النص كاملاً</button><button class="chip" data-h="2">إخفاء العجز</button><button class="chip" data-h="1">إخفاء الصدر</button></div>
-      <button class="btn sm" id="vPrev">→ البيت السابق</button><button class="btn sm" id="vNext">البيت التالي ←</button>` : ''}
+      <button class="btn sm" id="vPrev">${icon('prev')}<span>البيت السابق</span></button><button class="btn sm" id="vNext"><span>البيت التالي</span>${icon('next')}</button>` : ''}
       <label class="row small">الحجم<input type="range" id="mtSize" min="16" max="36" value="${st.size}" style="width:120px"></label>
       <input type="search" id="mtFind" placeholder="${esc(t('search'))}…" style="width:180px">
     </div>
@@ -113,8 +114,8 @@ function renderMatn(view, m) {
   $('#mpRate').value = String(st.rate);
   $('#mpRate').onchange = (e) => { st.rate = +e.target.value; audio.playbackRate = st.rate; save(); };
   $('#mpSeek').oninput = (e) => { if (audio.duration) audio.currentTime = audio.duration * e.target.value / 1000; };
-  audio.addEventListener('play', () => { $('#mpPlay').textContent = '⏸'; });
-  audio.addEventListener('pause', () => { $('#mpPlay').textContent = '▶'; });
+  audio.addEventListener('play', () => { $('#mpPlay').innerHTML = icon('pause'); });
+  audio.addEventListener('pause', () => { $('#mpPlay').innerHTML = icon('play'); });
   audio.addEventListener('timeupdate', () => {
     $('#mpCur').textContent = fmt(audio.currentTime); $('#mpDur').textContent = fmt(audio.duration);
     if (audio.duration) $('#mpSeek').value = Math.round(audio.currentTime / audio.duration * 1000);
@@ -125,8 +126,8 @@ function renderMatn(view, m) {
   let alive = true;
   audio.addEventListener('error', () => {
     if (!alive || !audio.src) return;
-    $('#mpPlay').textContent = '▶';
-    $('#mpStatus').innerHTML = `تعذّر تشغيل هذا المقطع من مصدره الآن. <a href="${esc(tracks()[st.track].u)}" target="_blank" rel="noopener">افتح الملف مباشرة ↗</a>`;
+    $('#mpPlay').innerHTML = icon('play');
+    $('#mpStatus').innerHTML = `تعذّر تشغيل هذا المقطع من مصدره الآن. <a href="${esc(tracks()[st.track].u)}" target="_blank" rel="noopener">افتح الملف مباشرة ${icon('external')}</a>`;
   });
   bodyEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-playsec]'); if (!b) return;
@@ -222,7 +223,7 @@ function bindRumuz(view) {
       <div class="rz-grid">${READERS.map(([id, n, L, raw, c], i) => { const w = ['أبج', 'دهز', 'حطي', 'كلم', 'نصع', 'فضق', 'رست'][i]; return `<div class="rz-row ${hl === id ? 'hit' : ''}" style="--c:${c}"><b class="rz-w">${w}</b><span class="rz-l"><i>${L}</i>${esc(n)}</span>${raw.map(([l, r]) => `<span class="rz-l rawi"><i>${l}</i>${esc(r)}</span>`).join('')}</div>`; }).join('')}</div>`;
     else if (tab === 'groups') body.innerHTML = `<p class="rz-ex">حروف تدل على أكثر من قارئ (الأبيات ٤٩–٥٢):</p><div class="rz-list">${GROUPS.map(([l, d, ids]) => `<div class="rz-item ${on(ids)}"><b class="rz-big">${l}</b><span>${esc(d)}</span><span>${tag(ids)}</span></div>`).join('')}</div>`;
     else if (tab === 'words') body.innerHTML = `<p class="rz-ex">كلمات تدل على جماعة من القراء (الأبيات ٥٢–٥٥):</p><div class="rz-list">${WORDS.map(([w, d, ids, note]) => `<div class="rz-item ${on(ids)}"><b class="rz-big">${w}</b><span>${esc(d)}${note ? ` <small class="muted">(${esc(note)})</small>` : ''}</span><span>${tag(ids)}</span></div>`).join('')}</div>`;
-    else if (tab === 'addad') body.innerHTML = `<p class="rz-ex">ما ذُكر لقارئ فللمسكوت عنهم ضدّه (الأبيات ٥٧–٦٣):</p><div class="rz-addad">${ADDAD.map(([a, b]) => `<div><span>${esc(a)}</span><i>⟷</i><span>${esc(b)}</span></div>`).join('')}</div>`;
+    else if (tab === 'addad') body.innerHTML = `<p class="rz-ex">ما ذُكر لقارئ فللمسكوت عنهم ضدّه (الأبيات ٥٧–٦٣):</p><div class="rz-addad">${ADDAD.map(([a, b]) => `<div><span>${esc(a)}</span><i>${icon('swap')}</i><span>${esc(b)}</span></div>`).join('')}</div>`;
     else body.innerHTML = `<ul class="rz-ist">
       <li><b>الواو الفاصلة:</b> بعد انتهاء رموز المسألة يأتي بالواو ليفصلها عما بعدها (البيت ٤٦ و٥٦).</li>
       <li><b>اللفظ الصريح:</b> يستغني به عن القيد إذا وضح المراد (البيت ٤٧).</li>

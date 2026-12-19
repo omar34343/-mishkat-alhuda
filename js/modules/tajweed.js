@@ -5,6 +5,7 @@
 // =====================================================================
 import { $, $$, esc, arNum, store, normAr } from '../core/util.js';
 import { STAGES, REVIEW, SOURCE } from '../data/tajweedCourse.js';
+import { icon } from '../core/icons.js';
 
 // ---------- هيئات اللسان (٩ نقاط من الطرف إلى الجذر) ----------
 const REST = [[104, 240], [118, 232], [140, 226], [168, 224], [196, 226], [222, 232], [244, 244], [258, 266], [264, 300]];
@@ -450,7 +451,7 @@ export async function mount(view, ctx) {
   }
   function addPager(L, main) {
     const idx = ALL.indexOf(L);
-    main.insertAdjacentHTML('beforeend', `<div class="row tj-pager"><button class="btn" data-back>→ المسار</button><span class="spacer"></span>${idx < ALL.length - 1 ? `<button class="btn primary" data-l="${ALL[idx + 1].id}">الدرس التالي ←</button>` : ''}</div>`);
+    main.insertAdjacentHTML('beforeend', `<div class="row tj-pager"><button class="btn" data-back>${icon('back')}<span>المسار</span></button><span class="spacer"></span>${idx < ALL.length - 1 ? `<button class="btn primary" data-l="${ALL[idx + 1].id}"><span>الدرس التالي</span>${icon('next')}</button>` : ''}</div>`);
   }
   function render() {
     const main = $('#tjMain'); main.onclick = null;
@@ -492,7 +493,7 @@ export async function mount(view, ctx) {
       main.onclick = (e) => { const g = e.target.closest('[data-goto-mk]'); if (g) { st.mk = g.dataset.gotoMk; st.lesson = 'makharij'; save(); render(); return; }
         const b = e.target.closest('[data-sf]'); if (!b) return; const c = b.dataset.sf; $$('[data-sf]').forEach(x => x.classList.toggle('on', x === b)); const mk = MAKHARIJ.find(m => m[0] === MAKH_OF[c]);
         $('#tjSf').innerHTML = `<div class="tj-big">${c}</div><div><p><b>المخرج:</b> ${esc(mk ? mk[1] : '—')}</p><div class="tj-tags">${SIFAT[c].split(' ').map(x => `<span>${esc(x)}</span>`).join('')}</div>
-          <button class="btn sm" data-goto-mk="${MAKH_OF[c] || 'jawf'}">اعرض مخرجه في الرسم ←</button></div>`; };
+          <button class="btn sm" data-goto-mk="${MAKH_OF[c] || 'jawf'}"><span>اعرض مخرجه في الرسم</span>${icon('next')}</button></div>`; };
     } else { main.innerHTML = `<h2>${esc(L.t)}</h2>${L.h}`; }
     addPager(L, main); topBar(L, main);
   }

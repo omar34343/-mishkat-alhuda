@@ -2,6 +2,7 @@
 //  أدوات مشتركة: التخزين، جلب البيانات مع التخزين المؤقت، عناصر الواجهة
 // =====================================================================
 import { CONFIG } from '../config.js';
+import { icon } from './icons.js';
 
 // ---------- التخزين المحلي الآمن ----------
 const NS = 'mishkat:';
@@ -87,7 +88,7 @@ export function modal(title, bodyHtml, { wide = false } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'modal-wrap';
   wrap.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <header><h3>${esc(title)}</h3><button class="icon-btn" data-x aria-label="close">✕</button></header>
+    <header><h3>${esc(title)}</h3><button class="icon-btn" data-x aria-label="close">${icon('x')}</button></header>
     <div class="modal-body">${bodyHtml}</div></div>`;
   const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };

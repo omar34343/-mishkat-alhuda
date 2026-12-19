@@ -8,6 +8,7 @@
 import { local, Q, store, $, $$, esc, arNum, normAr, debounce, toast, copy } from '../core/util.js';
 import { t } from '../core/i18n.js';
 import { shareCard } from './hadith.js';
+import { icon } from '../core/icons.js';
 
 // ذاكرة على مستوى الوحدة: لا يعاد تحميل الكتب أو تطبيعها عند العودة للصفحة
 const CACHE = { quran: null, books: {} };
@@ -72,7 +73,7 @@ export async function mount(view) {
   <div class="page-head"><h1>${esc(t('searchAll'))}</h1>
     <p>ابحث بكلمة أو أكثر في جميع آيات القرآن الكريم و${arNum(totalH)} حديثاً من كتب السنة. لا يلزم التشكيل، وضع العبارة بين علامتي تنصيص للبحث عنها متصلة.</p></div>
   <div class="card search-box">
-    <div class="search-in"><span aria-hidden="true">⌕</span>
+    <div class="search-in"><span aria-hidden="true">${icon('search')}</span>
       <input type="search" id="sQ" placeholder="مثال: الصبر، أو: &quot;إنما الأعمال&quot;" value="${esc(st.q)}" autocomplete="off" enterkeyhint="search">
     </div>
     <div class="row" style="margin-top:10px">
@@ -88,7 +89,7 @@ export async function mount(view) {
           <p class="small muted">تحميل الكتب الكبيرة يتم مرة واحدة ثم تُحفظ للاستخدام دون اتصال.</p>
         </div>
       </details>
-      <a class="btn sm ghost" href="#hadith">الأربعون النووية وبطاقات المشاركة ←</a>
+      <a class="btn sm ghost" href="#hadith"><span>الأربعون النووية وبطاقات المشاركة</span>${icon('next')}</a>
     </div>
     <div class="sprog" id="sProg" hidden><div class="meter"><i id="sProgBar"></i></div><span class="small muted" id="sProgTxt"></span></div>
   </div>

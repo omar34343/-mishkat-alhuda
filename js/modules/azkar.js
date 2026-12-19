@@ -5,6 +5,7 @@
 // =====================================================================
 import { local, store, $, $$, esc, arNum, todayKey, copy, debounce, normAr, Q } from '../core/util.js';
 import { PROPHETIC, QURAN_DUAS } from '../data/duas.js';
+import { icon } from '../core/icons.js';
 
 // رسوم خطية بسيطة للأبواب
 const I = {
@@ -93,7 +94,7 @@ export async function mount(view, ctx) {
       ${it.d ? `<p class="z-fadl">${esc(it.d)}</p>` : ''}
       <footer><span class="badge">${esc(it.r || 'حصن المسلم')}</span><span class="badge">التكرار: ${arNum(it.c)}</span><span class="spacer"></span>
         <button class="btn sm ghost" data-copy>نسخ</button>
-        <button class="counter ${done ? 'done' : ''}" data-count aria-label="عدّ">${done ? '✓' : arNum(it.c - n)}</button></footer>
+        <button class="counter ${done ? 'done' : ''}" data-count aria-label="عدّ">${done ? icon('check') : arNum(it.c - n)}</button></footer>
     </article>`;
   }).join('');
   function bindCards(root, list, onStat) {
@@ -106,7 +107,7 @@ export async function mount(view, ctx) {
       const n = Math.min(entry.it.c, (prog.c[entry.key] || 0) + 1);
       prog.c[entry.key] = n; save();
       const b = card.querySelector('[data-count]'), done = n >= entry.it.c;
-      b.textContent = done ? '✓' : arNum(entry.it.c - n); b.classList.toggle('done', done); card.classList.toggle('done', done);
+      b.innerHTML = done ? icon('check') : arNum(entry.it.c - n); b.classList.toggle('done', done); card.classList.toggle('done', done);
       b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
       try { navigator.vibrate?.(done ? [30, 50, 30] : 12); } catch {}
       if (done) setTimeout(() => card.nextElementSibling?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250);
@@ -125,7 +126,7 @@ export async function mount(view, ctx) {
       const [meta, uth] = await Promise.all([Q.meta(), Q.uthmani()]);
       list = QURAN_DUAS.map(([s, a1, a2], i) => { let t = ''; for (let a = a1; a <= a2; a++) t += `${uth[s - 1][a - 1]} ﴿${arNum(a)}﴾ `; return { it: { t: t.trim(), r: `سورة ${meta.surahs[s - 1].ar} ${a1 === a2 ? arNum(a1) : arNum(a1) + '–' + arNum(a2)}`, c: 1 }, key: `qurani#${i}`, cat: name, quran: true }; });
     } else if (cats === 'ALL') {
-      view.innerHTML = `<div class="z-head" style="--c1:${c1};--c2:${c2}"><a class="btn sm" href="#azkar">→ الأبواب</a><h1>${esc(name)}</h1></div>
+      view.innerHTML = `<div class="z-head" style="--c1:${c1};--c2:${c2}"><a class="btn sm" href="#azkar">${icon('back')}<span>الأبواب</span></a><h1>${esc(name)}</h1></div>
         <div class="z-index">${data.map(g => `<a class="z-ix" href="#azkar-cat:${encodeURIComponent(g.cat)}"><span>${esc(g.cat)}</span><small>${arNum(g.items.length)}</small></a>`).join('')}</div>`;
       return;
     } else list = itemsOf(tile);
@@ -135,10 +136,10 @@ export async function mount(view, ctx) {
     };
     view.innerHTML = `
     <div class="z-head" style="--c1:${c1};--c2:${c2}">
-      <a class="btn sm" href="#azkar">→ الأبواب</a>
+      <a class="btn sm" href="#azkar">${icon('back')}<span>الأبواب</span></a>
       <svg viewBox="0 0 64 64" aria-hidden="true">${I[ic]}</svg>
       <div><h1>${esc(name)}</h1><div class="z-prog"><div class="meter"><i id="zBar"></i></div><span id="zStat"></span></div></div>
-      <button class="btn sm" id="zReset">↺ تصفير</button>
+      <button class="btn sm" id="zReset">${icon('reset')}<span>تصفير</span></button>
     </div>
     <div class="z-list" id="zList">${cards(list)}</div>`;
     if (id === 'qurani') $$('.z-card .txt', view).forEach(el => el.classList.add('quran'));
@@ -149,7 +150,7 @@ export async function mount(view, ctx) {
   function catView(c) {
     const g = byCat.get(c); if (!g) return tilesView();
     const list = g.items.map((it, i) => ({ it, key: `${c}#${i}`, cat: c }));
-    view.innerHTML = `<div class="z-head" style="--c1:#5b6b73;--c2:#2d373c"><a class="btn sm" href="#azkar-all">→ الفهرس</a><div><h1>${esc(c)}</h1><div class="z-prog"><div class="meter"><i id="zBar"></i></div><span id="zStat"></span></div></div></div><div class="z-list" id="zList">${cards(list)}</div>`;
+    view.innerHTML = `<div class="z-head" style="--c1:#5b6b73;--c2:#2d373c"><a class="btn sm" href="#azkar-all">${icon('back')}<span>الفهرس</span></a><div><h1>${esc(c)}</h1><div class="z-prog"><div class="meter"><i id="zBar"></i></div><span id="zStat"></span></div></div></div><div class="z-list" id="zList">${cards(list)}</div>`;
     const stat = () => { const tot = list.reduce((a, x) => a + x.it.c, 0), d = list.reduce((a, x) => a + Math.min(x.it.c, prog.c[x.key] || 0), 0); $('#zStat').textContent = `${arNum(d)} / ${arNum(tot)}`; $('#zBar').style.width = (tot ? d / tot * 100 : 0) + '%'; };
     bindCards($('#zList'), list, stat); stat();
   }

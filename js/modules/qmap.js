@@ -8,6 +8,7 @@
 // =====================================================================
 import { local, Q, store, $, $$, esc, arNum, normAr, toast } from '../core/util.js';
 import { STORIES, TOPICS } from '../data/quranmap.js';
+import { icon } from '../core/icons.js';
 
 let DB = null; // يُبنى مرة واحدة
 async function loadDB() {
@@ -70,7 +71,7 @@ export async function mount(view, ctx) {
   view.innerHTML = `
   <div class="page-head"><h1>العلاقات القرآنية</h1><p>اكتب كلمة من القرآن لترى آياتها، والقصص والموضوعات والمعاني الإيمانية المتصلة بها، في خريطة واضحة.</p></div>
   <div class="card qm-search">
-    <form class="search-in" id="qmForm"><span aria-hidden="true">⌕</span><input type="search" id="qmQ" placeholder="مثال: صبر، صدقة، تقوى، رحمة، شكر…" autocomplete="off" enterkeyhint="search"><button class="btn primary sm">اكتشف</button></form>
+    <form class="search-in" id="qmForm"><span aria-hidden="true">${icon('search')}</span><input type="search" id="qmQ" placeholder="مثال: صبر، صدقة، تقوى، رحمة، شكر…" autocomplete="off" enterkeyhint="search"><button class="btn primary sm">اكتشف</button></form>
     <div class="chips" id="qmEx" style="margin-top:8px">${['صبر', 'صدقة', 'تقوى', 'رحمة', 'شكر', 'توبة', 'نور', 'ماء', 'علم', 'جنة'].map(w => `<button class="chip" data-w="${w}">${w}</button>`).join('')}</div>
     <div class="qm-crumbs small" id="qmCrumbs"></div>
   </div>
@@ -81,10 +82,10 @@ export async function mount(view, ctx) {
   const tree = $('#qmTree'), panel = $('#qmPanel');
   let center = null, trail = [];
   const BR = [
-    { k: 'ayat', title: 'الآيات', icon: '۞', sub: 'مواضع الكلمة وجذرها ومشتقاتها' },
-    { k: 'story', title: 'القصص القرآنية', icon: '📜', sub: 'قصص يتكرر فيها هذا المعنى' },
-    { k: 'topic', title: 'الموضوعات القرآنية', icon: '🧭', sub: 'موضوعات تتصل بالكلمة' },
-    { k: 'faith', title: 'الإيمانيات', icon: '✦', sub: 'معانٍ إيمانية مرتبطة بها' },
+    { k: 'ayat', title: 'الآيات', icon: 'mushaf', sub: 'مواضع الكلمة وجذرها ومشتقاتها' },
+    { k: 'story', title: 'القصص القرآنية', icon: 'scroll', sub: 'قصص يتكرر فيها هذا المعنى' },
+    { k: 'topic', title: 'الموضوعات القرآنية', icon: 'compass', sub: 'موضوعات تتصل بالكلمة' },
+    { k: 'faith', title: 'الإيمانيات', icon: 'sparkle', sub: 'معانٍ إيمانية مرتبطة بها' },
   ];
 
   // ---------- مراكز الاستكشاف ----------
@@ -126,7 +127,7 @@ export async function mount(view, ctx) {
       <div class="qt-trunk" aria-hidden="true"></div>
       <div class="qt-branches">${BR.map(b => `
         <article class="qt-br br-${b.k}">
-          <header><span class="qt-ic" aria-hidden="true">${b.icon}</span><div><h3>${esc(b.title)}</h3><small>${esc(b.sub)}</small></div>
+          <header><span class="qt-ic" aria-hidden="true">${icon(b.icon)}</span><div><h3>${esc(b.title)}</h3><small>${esc(b.sub)}</small></div>
             ${b.k === 'ayat' ? `<button class="btn sm ghost" data-allayat>الكل (${arNum(c.set.size)})</button>` : ''}</header>
           <div class="qt-leaves">${items[b.k].length ? items[b.k].map((it, i) => `
             <button class="qt-leaf" data-b="${b.k}" data-i="${i}">
@@ -157,7 +158,7 @@ export async function mount(view, ctx) {
   function showPanel(head, list, root) {
     panelList = list; panelRoot = root;
     panel.hidden = false;
-    panel.innerHTML = `<div class="row"><span class="spacer"></span><button class="btn sm ghost" data-close aria-label="إغلاق">✕ إغلاق</button></div>${head}<h4>${ayatN(list.length)}</h4>${ayahList(list, root)}`;
+    panel.innerHTML = `<div class="row"><span class="spacer"></span><button class="btn sm ghost" data-close aria-label="إغلاق">${icon('x')}<span>إغلاق</span></button></div>${head}<h4>${ayatN(list.length)}</h4>${ayahList(list, root)}`;
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   const placesTxt = (r) => r.at ? `<p class="small">المواضع: ${r.at.map(x => { const [s, rg] = x.split(':'); return `<a href="#mushaf-${s}:${rg.split('-')[0]}">${esc(db.meta.surahs[s - 1].ar)} ${arNum(rg.replace('-', '–'))}</a>`; }).join('، ')}</p>` : '';
@@ -177,7 +178,7 @@ export async function mount(view, ctx) {
     const r = it.ref, both = [...r.set].filter(x => c.set.has(x)).sort((a, b2) => a - b2);
     showPanel(`<h3>${esc(r.title)}</h3><p>${esc(r.d || '')}</p>
       <p class="muted small">يجتمع مع «${esc(c.label)}» في ${ayatN(both.length)}.</p>${placesTxt(r)}
-      <button class="btn primary sm" data-go-ref="${r.kind}:${r.id}">اجعله مركز الخريطة ←</button>`, both, c.root);
+      <button class="btn primary sm" data-go-ref="${r.kind}:${r.id}"><span>اجعله مركز الخريطة</span>${icon('next')}</button>`, both, c.root);
   }
 
   // ---------- التفاعل ----------

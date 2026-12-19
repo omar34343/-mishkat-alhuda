@@ -3,6 +3,7 @@
 // =====================================================================
 import { Q, store, $, $$, esc, arNum, todayKey, toast } from '../core/util.js';
 import { t } from '../core/i18n.js';
+import { icon } from '../core/icons.js';
 
 const PRESETS = [[30, 'ختمة في شهر (جزء يومياً)'], [60, 'ختمة في شهرين'], [15, 'ختمة في 15 يوماً'], [10, 'ختمة في 10 أيام'], [7, 'ختمة في أسبوع (كالسلف: حزب مُفصّل)'], [3, 'ختمة في 3 أيام']];
 const dayDiff = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000);
@@ -72,15 +73,15 @@ export async function mount(view) {
       <div class="grid">
         <div class="card"><div class="muted small">${esc(t('progress'))}</div><div class="stat-big">${arNum(Math.round(done / plan.days * 100))}%</div><div class="meter"><i style="width:${done / plan.days * 100}%"></i></div></div>
         <div class="card"><div class="muted small">ورد اليوم (اليوم ${arNum(Math.min(today + 1, plan.days))})</div><div class="stat-big">${today < plan.days ? `ص ${arNum(sch[today].from)}–${arNum(sch[today].to)}` : 'انتهت المدة'}</div>
-          ${today < plan.days ? `<div class="row"><a class="btn sm primary" href="#mushaf-p${sch[today].from}">اقرأ الآن</a><button class="btn sm" data-done="${today}">${plan.done[today] ? '✓ تم' : 'تمّ الورد'}</button></div>` : ''}</div>
-        <div class="card"><div class="muted small">أيام متتالية</div><div class="stat-big">${arNum(streak)}</div><div class="muted small">${behind ? `متأخر ${arNum(behind)} ورد` : 'على الخطة ✓'}</div></div>
+          ${today < plan.days ? `<div class="row"><a class="btn sm primary" href="#mushaf-p${sch[today].from}">اقرأ الآن</a><button class="btn sm" data-done="${today}">${plan.done[today] ? `${icon('check')}<span>تم</span>` : 'تمّ الورد'}</button></div>` : ''}</div>
+        <div class="card"><div class="muted small">أيام متتالية</div><div class="stat-big">${arNum(streak)}</div><div class="muted small">${behind ? `متأخر ${arNum(behind)} ورد` : 'على الخطة'}</div></div>
       </div>
       <div class="row" style="margin:14px 0"><h3 style="margin:0">الجدول</h3><span class="spacer"></span><button class="btn sm" id="kNew">ختمة جديدة</button></div>
       <div class="scroll card"><table><thead><tr><th>اليوم</th><th>التاريخ</th><th>الصفحات</th><th>يبدأ من</th><th></th></tr></thead><tbody>
       ${sch.map((s, i) => { const d = new Date(plan.date + 'T12:00'); d.setDate(d.getDate() + i);
         return `<tr ${i === today ? 'style="background:var(--surface2);font-weight:700"' : ''}><td>${arNum(i + 1)}</td><td class="small">${esc(d.toLocaleDateString('ar-SA-u-ca-gregory', { day: 'numeric', month: 'short' }))}</td>
           <td><a href="#mushaf-p${s.from}">${arNum(s.from)}–${arNum(s.to)}</a></td><td class="small">${esc(surahOfPage(s.from))}</td>
-          <td><button class="btn sm ${plan.done[i] ? 'primary' : ''}" data-done="${i}">${plan.done[i] ? '✓' : '○'}</button></td></tr>`; }).join('')}
+          <td><button class="btn sm ${plan.done[i] ? 'primary' : ''}" data-done="${i}">${plan.done[i] ? icon('check') : icon('circle')}</button></td></tr>`; }).join('')}
       </tbody></table></div>`;
     $$('[data-done]', box).forEach(b => b.onclick = () => {
       const i = +b.dataset.done; plan.done[i] ? delete plan.done[i] : (plan.done[i] = Date.now());
@@ -109,7 +110,7 @@ export async function mount(view) {
         <p class="small muted">تكتمل دورة المراجعة كل ${arNum(cycle)} يوماً.</p></div>
       <div class="card"><h3>مراجعة اليوم</h3>
         <ul class="list">${todays.map(j => `<li class="row"><b>${esc(t('juz'))} ${arNum(j)}</b><span class="spacer"></span><a class="btn sm" href="#mushaf-p${meta.juz[j - 1][2]}">افتح</a><a class="btn sm" href="#test">اختبر نفسي</a></li>`).join('')}</ul>
-        <button class="btn primary" id="rDone">${rev.log[day] ? '✓ أنجزت مراجعة اليوم' : 'تمّت المراجعة'}</button>
+        <button class="btn primary" id="rDone">${rev.log[day] ? `${icon('check')}<span>أنجزت مراجعة اليوم</span>` : 'تمّت المراجعة'}</button>
         <p class="small muted">أيام المراجعة المنجزة: ${arNum(Object.keys(rev.log).length)}</p></div></div>`;
     const upd = () => { rev.memorizedTo = +$('#rTo').value || 1; rev.dir = $('#rDir').value; rev.reviewJuz = +$('#rJ').value || 1; rev.newPerDay = +$('#rN').value || 0; store.set('review', rev); renderRev(); };
     ['#rTo', '#rDir', '#rJ', '#rN'].forEach(s => $(s).onchange = upd);
@@ -119,7 +120,7 @@ export async function mount(view) {
   function renderBm() {
     const bm = store.get('bookmarks', []);
     $('#kBody').innerHTML = bm.length ? `<ul class="list card">${bm.map((b, i) => `<li class="row"><b>${esc(meta.surahs[b.s - 1].ar)} : ${arNum(b.a)}</b><span class="muted small">${esc(t('page'))} ${arNum(b.page)}</span><span class="spacer"></span><a class="btn sm" href="#mushaf-${b.s}:${b.a}">افتح</a><button class="btn sm" data-del="${i}">حذف</button></li>`).join('')}</ul>`
-      : `<div class="empty">لا توجد علامات بعد — اضغط «☆ علامة» عند أي آية في المصحف.</div>`;
+      : `<div class="empty">لا توجد علامات بعد — اضغط «علامة» عند أي آية في المصحف.</div>`;
     $$('[data-del]').forEach(b => b.onclick = () => { bm.splice(+b.dataset.del, 1); store.set('bookmarks', bm); renderBm(); });
   }
   render();

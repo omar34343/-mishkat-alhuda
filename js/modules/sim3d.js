@@ -18,9 +18,10 @@ import * as N from '../core/narrator.js';
 import * as PL from '../core/player.js';
 import * as AS from './sim3d-assets.js';
 import { A, P, walkPose } from './sim3d-poses.js';
+import { buildCity, mountExplore, ICON } from './sim3d-explore.js';
 
 // المجسمات المحمّلة (تُملأ قبل بناء المشاهد؛ إن تعذّر التحميل تُستخدم البدائل الإجرائية)
-const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null };
+const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null };
 let RENDERER = null;  // لإضاءة HDRI داخل دوال البناء
 // إضاءة محيطية من صورة HDRI حرة (CC0) — تُطبَّق حين تجهز دون تعطيل المشهد
 function useHDR(scene, file, k = .5) {
@@ -213,7 +214,7 @@ function lights(scene, { sun = 1.6, sky = 0xbfd8ff, ground = 0x6b5a44, hemi = .9
 function skyDome(scene, top = '#7fb2e5', bottom = '#f6e7c8', r = 3000) {
   const tx = canvasTex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, top); gr.addColorStop(.55, bottom); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 16), new THREE.MeshBasicMaterial({ map: tx, side: THREE.BackSide, fog: false, depthWrite: false }));
-  scene.add(m); return m;
+  m.userData.sky = true; scene.add(m); return m;
 }
 
 // ---------- زخارف وتفاصيل بصرية مشتركة ----------
@@ -588,7 +589,7 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam }) {
   sign('SignGreenEnd', MX + 6.5, 6.6, G2, G2 + 30);
   [['الصفا', SAFA + 6], ['المروة', MARWA - 6]].forEach(([n, z]) => { const lb = label(n, { size: 1.6 }); lb.position.set(MX, 7.5, z); scene.add(lb); });
   // جدار المسجد الخارجي البعيد خلف الرواق الثاني
-  const outerWall = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 34, 96, 1, true), M.std(0xebe4d4, { side: THREE.BackSide, roughness: .8 })); outerWall.position.y = 17; scene.add(outerWall);
+  if (!GL.makkah) { const outerWall = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 34, 96, 1, true), M.std(0xebe4d4, { side: THREE.BackSide, roughness: .8 })); outerWall.position.y = 17; scene.add(outerWall); }
 }
 
 // الكعبة والمطاف من kaaba.glb (يحلّ محل الصندوق والزخارف الإجرائية)
@@ -614,7 +615,10 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   if (GL.kaaba) addKaabaGLB(K); else buildKaabaProc(K, W, D, H);
   const world = (local) => K.localToWorld(local.clone());
   K.updateMatrixWorld();
-  const P = { stone: world(V3(W / 2 + 1.4, 0, -D / 2 - 1.4)), maqam: world(V3(W / 2 - 3, 0, -D / 2 - 11)), yamani: world(V3(W / 2 + 1, 0, D / 2 + 1)), door: world(V3(W / 2 - 2.4, 0, -D / 2 - 3)) };
+  const P = { stone: world(V3(W / 2 + 1.4, 0, -D / 2 - 1.4)), maqam: world(V3(W / 2 - 3, 0, -D / 2 - 11)), yamani: world(V3(W / 2 + 1, 0, D / 2 + 1)), door: world(V3(W / 2 - 2.4, 0, -D / 2 - 3)),
+    iraqi: world(V3(-W / 2 - 1.4, 0, -D / 2 - 1.4)), shami: world(V3(-W / 2 - 1.4, 0, D / 2 + 1.4)), hijr: world(V3(-W / 2 - 5, 0, 0)), mizab: world(V3(-W / 2 - .6, 0, 0)),
+    multazam: world(V3(W / 2 - 1.1, 0, -D / 2 - 1.3)), kaaba: V3(0, 0, 0),
+    hijrW: [world(V3(-W / 2, 0, -D / 2 + 1)), world(V3(-W / 2 - 11, 0, -D / 2 + 1)), world(V3(-W / 2 - 11, 0, D / 2 - 1)), world(V3(-W / 2, 0, D / 2 - 1))] };
   // الأروقة والمآذن والمسعى وزمزم: من مجسمات GLB، وإلا البديل الإجرائي
   const MX = 95, SAFA = 60, MARWA = -260, G1 = -20, G2 = -95;  // المسعى والعلمان الأخضران
   const zamzam = V3(40, 0, -25);
@@ -629,7 +633,9 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   };
   const lbls = [['الحجر الأسود', P.stone, 3.2], ['مقام إبراهيم', P.maqam, 4], ['الركن اليماني', P.yamani, 3.2]];
   lbls.forEach(([n, p, y]) => { const l = label(n, { size: .9 }); l.position.copy(p).setY(y); scene.add(l); });
-  return { P: { ...P, MX, SAFA, MARWA, G1, G2, zamzam }, upd };
+  // مدينة مكة حول الحرم: السطح والواجهات والأبواب والأبراج والجبال
+  const city = GL.makkah ? buildCity(scene, { GL, AS, label, canvasTex, arcadeTex, arNum }) : null;
+  return { P: { ...P, MX, SAFA, MARWA, G1, G2, zamzam }, upd, city };
 }
 
 function buildMiqat(scene) {
@@ -932,16 +938,21 @@ function prayerSteps() {
 //  التركيب
 // ---------------------------------------------------------------------
 export async function mount(view, ctx) {
-  const scene0 = ['salah', 'umrah', 'hajj'].includes(ctx.arg) ? ctx.arg : store.get('simScene', 'salah');
+  const scene0 = ['salah', 'umrah', 'hajj', 'explore'].includes(ctx.arg) ? ctx.arg : store.get('simScene', 'salah');
   view.innerHTML = `
-  <div class="page-head"><h1>${esc(t('sim3d'))}</h1><p>محاكاة تفاعلية خاصة بالصلاة والعمرة والحج: شاهد الخطوات بجولة موجّهة، أو ادخل إلى المشهد وتجوّل فيه بنفسك</p></div>
-  <div class="tabs" id="simTabs"><button data-s="salah">الصلاة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button></div>
+  <div class="page-head"><h1>${esc(t('sim3d'))}</h1><p>محاكاة تفاعلية للصلاة والعمرة والحج، واستكشاف مكة المكرمة والمسجد الحرام بمعالمه وأبوابه: شاهد الخطوات بجولة موجّهة، أو تدرّب على الطواف والسعي، أو تجوّل بنفسك</p></div>
+  <div class="tabs sim-tabs" id="simTabs"><button data-s="salah">الصلاة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button><button data-s="explore" class="new">${ICON.kaaba}<span>استكشف مكة</span></button></div>
   <div class="sim" id="sim">
     <span class="sim-fps" id="simFps">— fps</span>
     <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</div>
     <div class="joy" id="joy"><i></i></div>
     <button class="sim-chip" id="camNear" hidden></button>
     <div class="sim-toast" id="simToast" hidden></div>
+    <div class="xp-over" id="xpOver" hidden>
+      <button class="xp-start" id="xpTour">${ICON.play}<span>أول زيارة؟ ابدأ هنا</span></button>
+      <div class="xp-tools"><button id="xpNight" aria-label="وضع الليل" title="وضع الليل">${ICON.moon}</button><button id="xpFull" aria-label="ملء الشاشة" title="ملء الشاشة">${ICON.expand}</button><button id="xpHome" aria-label="العودة للمنظر العام" title="المنظر العام">${ICON.home}</button></div>
+      <div class="xp-cap" id="xpCap" hidden></div>
+    </div>
     <div class="sim-load" id="simLoad" hidden><div class="sim-load-box">
       <b id="simLoadT">جارٍ تحميل المجسمات ثلاثية الأبعاد…</b>
       <div class="sim-load-bar"><i id="simLoadBar"></i></div>
@@ -949,8 +960,15 @@ export async function mount(view, ctx) {
       <div class="sim-load-err" id="simLoadErr" hidden><p id="simLoadMsg"></p><button class="btn sm primary" id="simRetry">إعادة المحاولة</button> <button class="btn sm" id="simSimple">متابعة بالمشهد المبسّط</button></div>
     </div></div>
   </div>
+  <!-- لوحة «استكشف مكة» -->
+  <div class="xp" id="xp" hidden>
+    <div class="xp-search"><span class="xp-search-i">${ICON.search}</span><input id="xpQ" type="search" autocomplete="off" placeholder="ابحث عن معلم، أو رقم باب، أو شارع، أو خدمة…" aria-label="بحث في دليل المنطقة"><button id="xpQx" aria-label="مسح البحث">${ICON.x}</button></div>
+    <div class="xp-res" id="xpRes" hidden></div>
+    <div class="xp-body" id="xpBody"></div>
+    <nav class="xp-bar" id="xpBar" aria-label="أقسام الاستكشاف"></nav>
+  </div>
   <!-- لوحة الشرح والتحكم أسفل المشهد حتى لا تحجب المحاكاة -->
-  <div class="sim-panel">
+  <div class="sim-panel" id="simPanel">
     <div class="sim-ctrl" id="simModes">
       <button class="btn" data-m="guided">جولة موجّهة</button>
       <button class="btn" data-m="orbit">مدار حر</button>
@@ -958,18 +976,18 @@ export async function mount(view, ctx) {
       <button class="btn" data-m="eyes" id="eyesBtn">منظور المصلّي</button>
     </div>
     <div class="sim-voice" id="simVoice">
-      <label class="switch"><input type="checkbox" id="vOn"> <span>🔊 الشرح الصوتي (صوت رجل)</span></label>
+      <label class="switch"><input type="checkbox" id="vOn"> <span class="ico-l">${ICON.voice}الشرح الصوتي (صوت رجل)</span></label>
       <select id="vSel" aria-label="صوت الشرح"></select>
       <span class="small muted" id="vNote"></span>
     </div>
     <div class="sim-caption" id="simCap"></div>
     <div class="sim-steps" id="simSteps"></div>
     <div class="sim-ctrl sim-play">
-      <button class="btn" id="sPrev">→ السابق</button>
-      <button class="btn" id="sReplay" title="إعادة حركة الخطوة">↺ إعادة</button>
-      <button class="btn" id="sPlay" title="إيقاف الحركة مؤقتاً">⏸ إيقاف الحركة</button>
+      <button class="btn ico" id="sPrev">${ICON.prev}<span>السابق</span></button>
+      <button class="btn ico" id="sReplay" title="إعادة حركة الخطوة">${ICON.reset}<span>إعادة</span></button>
+      <button class="btn ico" id="sPlay" title="إيقاف الحركة مؤقتاً">${ICON.pause}<span>إيقاف الحركة</span></button>
       <select id="sSpeed" style="width:auto" aria-label="سرعة الحركة"><option value=".5">×0.5</option><option value="1" selected>×1</option><option value="2">×2</option></select>
-      <button class="btn primary" id="sNext">التالي ←</button>
+      <button class="btn primary ico" id="sNext"><span>التالي</span>${ICON.next}</button>
     </div>
   </div>
   <p class="small muted">المشاهد تمثيلية تعليمية مبسّطة؛ المقاسات والمسافات تقريبية. يعمل على الحاسوب والجوال، ويخفّض دقة العرض تلقائياً للحفاظ على السلاسة.</p>`;
@@ -1274,7 +1292,7 @@ export async function mount(view, ctx) {
     s._setStage?.();
     let extra = '';
     const setExtra = (h) => { extra = h; paint(); };
-    const paint = () => { cap.innerHTML = `<div class="sim-count">الخطوة ${arNum(si + 1)} من ${arNum(steps.length)}</div><b>${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.note ? `<div class="sim-note">${s.note}</div>` : ''}${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}${s.html || ''}${ayahOf(s.t) ? '<button class="btn sm sim-ayah" data-ayah>▶ تلاوة الآية — الشيخ محمد صديق المنشاوي</button>' : ''}<div class="sim-done" id="simDone" hidden>اكتملت حركة هذه الخطوة — ${si < steps.length - 1 ? 'اضغط «التالي» للمتابعة' : 'هذه آخر خطوة'}</div>`; };
+    const paint = () => { cap.innerHTML = `<div class="sim-count">الخطوة ${arNum(si + 1)} من ${arNum(steps.length)}</div><b>${esc(s.t)}</b> ${extra}<div>${esc(s.d)}</div>${s.note ? `<div class="sim-note">${s.note}</div>` : ''}${s.say ? `<div class="say">${esc(s.say)}</div>` : ''}${s.html || ''}${ayahOf(s.t) ? `<button class="btn sm sim-ayah ico" data-ayah>${ICON.play}<span>تلاوة الآية — الشيخ محمد صديق المنشاوي</span></button>` : ''}<div class="sim-done" id="simDone" hidden>اكتملت حركة هذه الخطوة — ${si < steps.length - 1 ? 'اضغط «التالي» للمتابعة' : 'هذه آخر خطوة'}</div>`; };
     paint();
     eng.follow = null;
     current = s;
@@ -1322,7 +1340,8 @@ export async function mount(view, ctx) {
   eng.clear = () => { origClear(); eng.updaters.add(tickSteps); };
 
   // ----- تحميل المجسمات المنفصلة قبل بناء المشهد -----
-  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba', 'haram_env', 'masa'], hajj: ['person', 'kaaba', 'haram_env', 'masa', 'mashaer'] };
+  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba', 'haram_env', 'masa', 'makkah'], hajj: ['person', 'kaaba', 'haram_env', 'masa', 'mashaer', 'makkah'], explore: ['person', 'kaaba', 'haram_env', 'masa', 'makkah'] };
+  let xp = null;   // وضع «استكشف مكة» النشط
   let simple = false, loadTok = 0;
   async function ensureModels(name) {
     const need = simple ? [] : NEED[name].filter(k => !GL[k]);
@@ -1351,12 +1370,20 @@ export async function mount(view, ctx) {
     const tok = ++loadTok;
     await ensureModels(name);
     if (tok !== loadTok || !eng.running) return;
-    current = null; stepUpd = null;
+    current = null; stepUpd = null; N.stop(); PL.stop();
+    const fromXp = !!xp; xp?.destroy(); xp = null;
+    $('#simPanel').hidden = name === 'explore';
+    if (name === 'explore') {
+      xp = mountExplore({ eng, host, GL, buildHaram, makePerson, poser, walkCycle, P, label, canvasTex, toast, setMode, N, store, esc, arNum, $, $$, openScene });
+      return;
+    }
     if (name === 'salah') loadSalah(); else if (name === 'umrah') loadUmrah(); else loadHajj();
     eng.updaters.add(tickSteps);
-    setMode(eng.mode === 'eyes' && name !== 'salah' ? 'guided' : eng.mode);
+    setMode(eng.mode === 'eyes' && name !== 'salah' ? 'guided' : fromXp || eng.mode === 'fp' ? 'guided' : eng.mode);
     go(0);
   }
+  // فتح خطوة محددة من مشهد آخر (من «استكشف مكة» إلى جولة العمرة مثلاً)
+  async function openScene(name, i = 0) { await load(name); if (name !== 'explore') { setMode('guided'); go(i); } host.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   function setMode(m) {
     eng.setMode(m);
     $$('#simModes [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
@@ -1368,7 +1395,7 @@ export async function mount(view, ctx) {
   $$('#simModes [data-m]').forEach(b => b.onclick = () => setMode(b.dataset.m));
   $('#sPrev').onclick = () => go(si - 1);
   $('#sNext').onclick = () => go(si + 1);
-  $('#sPlay').onclick = (e) => { playing = !playing; e.currentTarget.textContent = playing ? '⏸ إيقاف الحركة' : '▶ متابعة الحركة'; };
+  $('#sPlay').onclick = (e) => { playing = !playing; e.currentTarget.innerHTML = playing ? `${ICON.pause}<span>إيقاف الحركة</span>` : `${ICON.play}<span>متابعة الحركة</span>`; };
   $('#sReplay').onclick = () => go(si);
   // لوحة المفاتيح: الأسهم للتنقل بين الخطوات (عدا وضع دخول المشهد حيث تُستخدم للحركة)
   const onKey = (e) => {
@@ -1384,6 +1411,6 @@ export async function mount(view, ctx) {
   document.addEventListener('visibilitychange', onVis);
   load(scene0);
   // واجهة للاختبار الآلي
-  window.__sim = { eng, go: (i) => go(i), load, setMode, stop: () => { playing = false; } };
-  return () => { N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
+  window.__sim = { eng, go: (i) => go(i), load, setMode, stop: () => { playing = false; }, get xp() { return xp; } };
+  return () => { xp?.destroy(); N.stop(); PL.stop(); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); eng.fp.cleanup(); eng.dispose(); delete window.__sim; };
 }

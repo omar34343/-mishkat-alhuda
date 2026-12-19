@@ -7,6 +7,7 @@
 //  - العداد الحالي، الدورات، وإجمالي كل ذكر والإجمالي الكلي، وتصفير آمن بالتأكيد
 // =====================================================================
 import { store, $, $$, esc, arNum, toast, modal } from '../core/util.js';
+import { icon } from '../core/icons.js';
 
 const PRESETS = [
   { id: 'subhan', ar: 'سُبْحَانَ اللَّهِ', virtue: 'من قالها مع التحميد والتكبير دبر كل صلاة ٣٣ مرة وختم المئة بالتهليل غُفرت خطاياه (مسلم ٥٩٧)' },
@@ -48,9 +49,9 @@ export async function mount(view) {
         <span>الإجمالي الكلي: <b id="tAll">٠</b></span>
       </div>
       <div class="row" style="justify-content:center">
-        <button class="btn" id="tUndo">↶ تراجع</button>
+        <button class="btn" id="tUndo">${icon('undo')}<span>تراجع</span></button>
         <button class="btn" id="tReset">تصفير العداد</button>
-        <button class="btn" id="tFull">⛶ ملء الشاشة</button>
+        <button class="btn" id="tFull">${icon('expand')}<span>ملء الشاشة</span></button>
       </div>
     </section>
     <aside class="card tsb-side">
@@ -99,7 +100,7 @@ export async function mount(view) {
     $('#tSeq').checked = st.seq; $('#tHaptic').checked = st.haptic; $('#tSound').checked = st.sound;
     $('#tList').innerHTML = all().map(x => `<div class="tsb-item ${x.id === st.cur ? 'on' : ''}" data-z="${esc(x.id)}">
       <span>${esc(x.ar)}</span><small class="muted">${arNum(st.totals[x.id] || 0)}</small>
-      ${x.custom ? `<button class="icon-btn sm" data-del="${esc(x.id)}" aria-label="حذف">✕</button>` : ''}</div>`).join('');
+      ${x.custom ? `<button class="icon-btn sm" data-del="${esc(x.id)}" aria-label="حذف">${icon('x')}</button>` : ''}</div>`).join('');
     if (st.seq) $('#tVirtue').textContent = `تسبيح دبر الصلاة — المرحلة ${arNum(st.seqI + 1)} من ${arNum(AFTER_PRAYER.length)}. ${zikr().virtue || ''}`;
   }
 
@@ -171,7 +172,7 @@ export async function mount(view) {
   const fullTap = (e) => { if (e.target.closest('#tFull, .tsb-exit')) return; e.preventDefault(); tick(); };
   function toggleFull(on = !document.body.classList.contains('tsb-full')) {
     document.body.classList.toggle('tsb-full', on);
-    if (on) { document.addEventListener('pointerdown', fullTap); view.insertAdjacentHTML('beforeend', '<button class="btn tsb-exit">✕ خروج</button>'); $('.tsb-exit').onclick = () => toggleFull(false); }
+    if (on) { document.addEventListener('pointerdown', fullTap); view.insertAdjacentHTML('beforeend', `<button class="btn tsb-exit">${icon('x')}<span>خروج</span></button>`); $('.tsb-exit').onclick = () => toggleFull(false); }
     else { document.removeEventListener('pointerdown', fullTap); $('.tsb-exit')?.remove(); }
   }
   $('#tFull').onclick = () => toggleFull(true);

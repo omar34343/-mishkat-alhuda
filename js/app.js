@@ -5,31 +5,32 @@ import { CONFIG } from './config.js';
 import { LANGS, t, setLang, lang, langInfo } from './core/i18n.js';
 import { store, $, $$, esc, Q, hijri, greg, toast, arNum } from './core/util.js';
 import { PROPHETIC, QURANIC } from './data/duas.js';
+import { icon } from './core/icons.js';
 
 // ---------- الأقسام ----------
 export const ROUTES = [
-  { id: 'home',    ic: '⌂', group: 0 },
-  { id: 'mushaf',  ic: '۞', group: 1, c: '#0f7b5f' },
-  { id: 'khatma',  ic: '▦', group: 1, c: '#2e7d32' },
-  { id: 'qmap',    ic: '⊛', group: 1, c: '#00838f' },
-  { id: 'test',    ic: '◉', group: 2, c: '#6a4fc6' },
-  { id: 'mutun',   ic: '✎', group: 2, c: '#8e5b2b' },
-  { id: 'tajweed', ic: '◐', group: 2, c: '#c2185b' },
-  { id: 'salah',   ic: '۩', group: 3, c: '#1565c0' },
-  { id: 'hajj',    ic: '◈', group: 3, c: '#5d4037' },
-  { id: 'sim3d',   ic: '⬢', group: 3, c: '#37474f' },
-  { id: 'times',   ic: '◷', group: 3, c: '#ef6c00' },
-  { id: 'qibla',   ic: '➶', group: 3, c: '#00695c' },
-  { id: 'azkar',   ic: '✿', group: 4, c: '#d4a017' },
-  { id: 'tasbih',  ic: '◌', group: 4, c: '#7b1fa2' },
-  { id: 'zad',     ic: '✓', group: 4, c: '#388e3c' },
-  { id: 'search',  ic: '⌕', group: 5, label: 'searchAll', c: '#455a64' },
-  { id: 'hadith',  ic: '❝', group: 5, hidden: true }, // الأربعون النووية — يُفتح من صفحة البحث
-  { id: 'fatwa',   ic: '؟', group: 5, c: '#3949ab' },
-  { id: 'zakat',   ic: '٪', group: 5, c: '#a1887f' },
-  { id: 'mirath',  ic: '⚖', group: 5, c: '#6d4c41' },
-  { id: 'atlas',   ic: '⌖', group: 6, c: '#b71c1c' },
-  { id: 'ayyam',   ic: '☾', group: 6, c: '#283593' },
+  { id: 'home',    ic: 'home', group: 0 },
+  { id: 'mushaf',  ic: 'mushaf', group: 1, c: '#0f7b5f' },
+  { id: 'khatma',  ic: 'khatma', group: 1, c: '#2e7d32' },
+  { id: 'qmap',    ic: 'qmap', group: 1, c: '#00838f' },
+  { id: 'test',    ic: 'test', group: 2, c: '#6a4fc6' },
+  { id: 'mutun',   ic: 'mutun', group: 2, c: '#8e5b2b' },
+  { id: 'tajweed', ic: 'tajweed', group: 2, c: '#c2185b' },
+  { id: 'salah',   ic: 'salah', group: 3, c: '#1565c0' },
+  { id: 'hajj',    ic: 'hajj', group: 3, c: '#5d4037' },
+  { id: 'sim3d',   ic: 'sim3d', group: 3, c: '#37474f' },
+  { id: 'times',   ic: 'times', group: 3, c: '#ef6c00' },
+  { id: 'qibla',   ic: 'qibla', group: 3, c: '#00695c' },
+  { id: 'azkar',   ic: 'azkar', group: 4, c: '#d4a017' },
+  { id: 'tasbih',  ic: 'tasbih', group: 4, c: '#7b1fa2' },
+  { id: 'zad',     ic: 'zad', group: 4, c: '#388e3c' },
+  { id: 'search',  ic: 'search', group: 5, label: 'searchAll', c: '#455a64' },
+  { id: 'hadith',  ic: 'hadith', group: 5, hidden: true }, // الأربعون النووية — يُفتح من صفحة البحث
+  { id: 'fatwa',   ic: 'fatwa', group: 5, c: '#3949ab' },
+  { id: 'zakat',   ic: 'zakat', group: 5, c: '#a1887f' },
+  { id: 'mirath',  ic: 'mirath', group: 5, c: '#6d4c41' },
+  { id: 'atlas',   ic: 'atlas', group: 6, c: '#b71c1c' },
+  { id: 'ayyam',   ic: 'ayyam', group: 6, c: '#283593' },
 ];
 const GROUPS = {
   ar: ['', 'القرآن الكريم', 'الحفظ والتعلّم', 'العبادات', 'الذكر واليوم', 'العلم والأدوات', 'التاريخ'],
@@ -95,7 +96,7 @@ function renderNav() {
     if (r.hidden) continue;
     if (r.group !== last && g[r.group]) html += `<div class="group">${esc(g[r.group])}</div>`;
     last = r.group;
-    html += `<a href="#${r.id}" data-route="${r.id}" style="--c:${r.c || 'var(--primary)'}"><span class="ic">${r.ic}</span><span>${esc(t(r.label || r.id))}</span></a>`;
+    html += `<a href="#${r.id}" data-route="${r.id}" style="--c:${r.c || 'var(--primary)'}"><span class="ic">${icon(r.ic)}</span><span>${esc(t(r.label || r.id))}</span></a>`;
   }
   $('#sidenav').innerHTML = html;
   renderBottomNav();
@@ -106,9 +107,9 @@ function renderBottomNav() {
   let bn = $('#bottomNav');
   if (!bn) { bn = document.createElement('nav'); bn.id = 'bottomNav'; bn.className = 'bottom-nav'; bn.setAttribute('aria-label', 'تنقل سريع'); document.body.appendChild(bn); }
   const ar = lang() === 'ar';
-  const items = [['home', '⌂', 'الرئيسية'], ['mushaf', '۞', 'المصحف'], ['test', '◉', 'الاختبار'], ['azkar', '✿', 'الأذكار']];
-  bn.innerHTML = items.map(([id, ic, short]) => `<a href="#${id}" data-route="${id}"><span>${ic}</span><small>${esc(ar ? short : t(id))}</small></a>`).join('')
-    + `<button type="button" id="bnMenu"><span>☰</span><small>${lang() === 'ar' ? 'الأقسام' : 'Menu'}</small></button>`;
+  const items = [['home', 'home', 'الرئيسية'], ['mushaf', 'mushaf', 'المصحف'], ['test', 'test', 'الاختبار'], ['azkar', 'azkar', 'الأذكار']];
+  bn.innerHTML = items.map(([id, ic, short]) => `<a href="#${id}" data-route="${id}"><span>${icon(ic)}</span><small>${esc(ar ? short : t(id))}</small></a>`).join('')
+    + `<button type="button" id="bnMenu"><span>${icon('menu')}</span><small>${lang() === 'ar' ? 'الأقسام' : 'Menu'}</small></button>`;
   $('#bnMenu').onclick = (e) => { e.stopPropagation(); toggleNav(); };
 }
 function markNav() {
@@ -120,7 +121,7 @@ function markNav() {
 function renderSettings() {
   const opt = (list, val) => list.map(([v, n]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(n)}</option>`).join('');
   $('#settings').innerHTML = `
-    <div class="row"><h2 style="margin:0">${esc(t('settings'))}</h2><span class="spacer"></span><button class="icon-btn" data-close aria-label="${esc(t('close'))}">✕</button></div>
+    <div class="row"><h2 style="margin:0">${esc(t('settings'))}</h2><span class="spacer"></span><button class="icon-btn" data-close aria-label="${esc(t('close'))}">${icon('x')}</button></div>
     <h3>${esc(t('language'))}</h3>
     <select id="sLang">${LANGS.map(l => `<option value="${l.code}" ${l.code === settings.lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
     <h3>${esc(t('theme'))}</h3>
@@ -225,11 +226,11 @@ async function renderHome(view, tried = new Set()) {
     const sur = meta.surahs[s - 1];
     text = ''; for (let a = a1; a <= a2; a++) text += `${uth[s - 1][a - 1]} ﴿${arNum(a)}﴾ `;
     src = `${t('surah')} ${sur.ar} — ${t('ayah')} ${a1 === a2 ? arNum(a1) : arNum(a1) + '–' + arNum(a2)}`;
-    link = `<a class="btn" href="#mushaf-${s}:${a1}">${esc(t('mushaf'))} ←</a>`;
+    link = `<a class="btn" href="#mushaf-${s}:${a1}">${icon('mushaf')}<span>${esc(t('mushaf'))}</span></a>`;
   }
   const last = store.get('lastPage', 1);
   const g = GROUPS[lang()] || GROUPS.en;
-  const groups = g.map((title, gi) => gi === 0 ? '' : `<section class="hg"><h2 class="hg-t">${esc(title)}</h2><nav class="quick">${ROUTES.filter(r => r.group === gi && !r.hidden).map(r => `<a href="#${r.id}" style="--c:${r.c}"><span class="ic">${r.ic}</span><b>${esc(t(r.label || r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('')}${gi === 2 ? `<a href="#mushaf-recite" style="--c:#0f7b5f"><span class="ic">🎙</span><b>${lang() === 'ar' ? 'التسميع في المصحف' : 'Recite in Mushaf'}</b><small>اقرأ من حفظك والصفحة مخفية، مع عدّ الأخطاء</small></a>` : ''}</nav></section>`).join('');
+  const groups = g.map((title, gi) => gi === 0 ? '' : `<section class="hg"><h2 class="hg-t">${esc(title)}</h2><nav class="quick">${ROUTES.filter(r => r.group === gi && !r.hidden).map(r => `<a href="#${r.id}" style="--c:${r.c}"><span class="ic">${icon(r.ic)}</span><b>${esc(t(r.label || r.id))}</b><small>${esc(DESC[r.id] || '')}</small></a>`).join('')}${gi === 2 ? `<a href="#mushaf-recite" style="--c:#0f7b5f"><span class="ic">${icon('mic')}</span><b>${lang() === 'ar' ? 'التسميع في المصحف' : 'Recite in Mushaf'}</b><small>اقرأ من حفظك والصفحة مخفية، مع عدّ الأخطاء</small></a>` : ''}</nav></section>`).join('');
 
   view.innerHTML = `
   <section class="hero" aria-label="${esc(t('welcomeDua'))}">
@@ -237,11 +238,11 @@ async function renderHome(view, tried = new Set()) {
     <div class="dua" title="${esc(text)}">${esc(text.trim())}</div>
     <div class="dua-tr" id="duaTr"></div>
     <div class="src">${esc(t('source'))}: ${esc(src)}</div>
-    <div class="row">${link}<button class="btn" id="newDua">↻ دعاء آخر</button></div>
+    <div class="row">${link}<button class="btn" id="newDua">${icon('refresh')}<span>دعاء آخر</span></button></div>
   </section>
   <div class="home-strip">
     <a class="card hs" id="homeNext" href="#times" style="--c:#ef6c00"><div class="muted small">${esc(t('nextPrayer'))}</div><div class="stat-big">—</div><div class="muted small" id="homeNextSub"></div></a>
-    <a class="card hs" href="#mushaf-p${last}" style="--c:#0f7b5f"><div class="muted small">متابعة القراءة</div><div class="stat-big">${esc(t('page'))} ${arNum(last)}</div><div class="muted small">${esc(t('explore'))} ←</div></a>
+    <a class="card hs" href="#mushaf-p${last}" style="--c:#0f7b5f"><div class="muted small">متابعة القراءة</div><div class="stat-big">${esc(t('page'))} ${arNum(last)}</div><div class="muted small hs-go">${esc(t('explore'))} ${icon('next')}</div></a>
     <a class="card hs" id="homeZad" href="#zad" style="--c:#388e3c"><div class="muted small">${esc(t('zad'))}</div><div class="hs-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" class="bg"/><circle cx="18" cy="18" r="15.9" class="fg" stroke-dasharray="0 100"/></svg><b>—</b></div><div class="muted small" id="homeZadSub"></div></a>
     <a class="card hs" id="homeAyyam" href="#ayyam" style="--c:#283593"><div class="muted small">${esc(t('ayyam'))}</div><div class="hs-ev" id="homeAyyamT">—</div></a>
     ${store.get('khatma') ? `<div class="card hs" id="homeKhatma" style="--c:#2e7d32"><div class="muted small">${esc(t('khatma'))}</div><div class="stat-big">—</div></div>` : ''}
@@ -296,7 +297,7 @@ const DESC = {
   tajweed: 'دورة للمبتدئين في ١٢ درساً بتدريبات، ومخارج الحروف برسم متحرك', zad: 'مهام يومية ونسبة إنجاز', ayyam: 'وقائع التاريخ الإسلامي في مثل هذا اليوم الهجري',
   mushaf: 'طبعة مجمع الملك فهد، تفسير، ترجمات، تلاوات', test: 'تسميع بصوتك وتقييم فوري', khatma: 'ورد يومي ومتابعة الإنجاز',
   mutun: 'الجزرية، التحفة، الشاطبية وغيرها', salah: 'الفروض والنوافل والصلوات الخاصة', hajj: 'المناسك خطوة بخطوة',
-  sim3d: 'ادخل إلى المشهد وعِش المنسك', times: 'مواقيت دقيقة لكل المدن', qibla: 'بوصلة وحساب دقيق',
+  sim3d: 'عِش المنسك واستكشف مكة والمسجد الحرام', times: 'مواقيت دقيقة لكل المدن', qibla: 'بوصلة وحساب دقيق',
   azkar: 'حصن المسلم مع عدّاد', search: 'بحث فوري في آيات القرآن وكتب الحديث التسعة', tasbih: 'عدّاد تسبيح بأهداف وأذكار مخصصة', mirath: 'قسمة التركة بالفروض والعصبات والحجب', qmap: 'خريطة تربط الكلمة بآياتها وقصصها وموضوعاتها', atlas: 'الدول والأعلام والغزوات على خريطة زمنية', fatwa: 'بحث في فتاوى الشيخ ابن باز', zakat: 'نقد وذهب وتجارة وزروع وأنعام',
 };
 
@@ -311,7 +312,7 @@ function toggleFocus(force) {
   let b = $('.exit-focus');
   if (!b) {
     b = document.createElement('button');
-    b.className = 'btn exit-focus'; b.textContent = '✕ ' + t('focus');
+    b.className = 'btn exit-focus'; b.innerHTML = `${icon('x')}<span>${esc(t('focus'))}</span>`;
     b.onclick = () => toggleFocus(false);
     document.body.appendChild(b);
   }
