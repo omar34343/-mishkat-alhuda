@@ -684,7 +684,7 @@ export function mountExplore(k) {
     if (s.lap !== tr.lastLap && tr.run) { tr.lastLap = s.lap; toast(`<b>بداية الشوط ${arNum(s.lap)}</b>`, 1800); }
     if (tr.watch) {
       const r = placeTrainee();
-      if (tr.run && !(r.ish)) { phase += dt * (tr.kind === 'tawaf' ? (s.lap <= 3 ? 10 : 7) : (r.z < MASA.G1 && r.z > MASA.G2 ? 12 : 7)) * tr.speed; walkCycle(me, phase); me.update?.(dt); }
+      if (tr.run && !(r.ish)) { phase += dt * (tr.kind === 'tawaf' ? (s.lap <= 3 ? 10 : 7) : (r.z < MASA.G1 && r.z > MASA.G2 ? 12 : 7)) * tr.speed; walkCycle(me, phase, tr.kind === 'tawaf' ? (s.lap <= 3 ? 'raml' : 'walk') : (r.z < MASA.G1 && r.z > MASA.G2 ? 'hurry' : 'walk')); me.update?.(dt); }
       else { if (r.ish && tr.run) ps.set(P.ishara, .25); else ps.set(P.stand, .5); ps.update(dt); }
     }
     if (tab === 'walk') {

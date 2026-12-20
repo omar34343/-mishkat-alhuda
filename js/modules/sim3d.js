@@ -385,7 +385,7 @@ function walkCycle(person, phase, style = 'walk') {
 
 // حشود: InstancedMesh لأجساد ورؤوس مبسّطة
 function crowd(scene, n, opts = {}) {
-  if (GL.person) { const c = AS.crowdFrom(GL.person, n, { kind: opts.kind || 'CrowdIhram', mixed: opts.mixed }); scene.add(c.mesh); return c; }
+  if (GL.person) { const c = AS.crowdFrom(GL.person, n, { kind: opts.kind || 'CrowdIhram', mixed: opts.mixed, walk: opts.walk }); scene.add(c.mesh); return c; }
   return procCrowd(scene, n, opts);
 }
 function procCrowd(scene, n, { color = 0xffffff, mixed = false } = {}) {
@@ -697,7 +697,7 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   if (GL.haram_env && GL.masa) haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, zamzams, real });
   else haramSurroundProc(scene, marble, { MX, SAFA, MARWA, G1, G2 });
   // الحشود حول الكعبة
-  const C = crowd(scene, crowdN, { mixed: true });
+  const C = crowd(scene, crowdN, { mixed: true, walk: true });
   const peeps = Array.from({ length: crowdN }, () => ({ r: 12 + Math.random() ** .7 * 42, a: Math.random() * Math.PI * 2, v: .08 + Math.random() * .06 }));
   const upd = (dt) => {
     for (let i = 0; i < peeps.length; i++) { const p = peeps[i]; p.a += dt * p.v * 14 / p.r; C.set(i, Math.cos(p.a) * p.r, 0, -Math.sin(p.a) * p.r, p.a); }

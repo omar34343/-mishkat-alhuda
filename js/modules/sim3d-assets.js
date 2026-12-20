@@ -309,8 +309,44 @@ function blobShadow(r = 0.45) {
   return m;
 }
 
+/**
+ * مشي الحشود على كرت الشاشة: تتأرجح الساقان والذراعان بطور مختلف لكل شخص، مع ارتداد خفيف.
+ * الحشد مجسم ثابت بلا هيكل، فتُحرَّك رؤوسه داخل المظلل (vertex shader) دون كلفة على المعالج.
+ */
+function walkShader(mesh, mats, H) {
+  const uT = { value: 0 };
+  mesh.onBeforeRender = () => { uT.value = performance.now() / 1000; };
+  const k = H / 1.84;   // نسب الجسم بالنسبة لطول 1.84 م
+  for (const m of mats) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uT = uT;
+      sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        float id = float(gl_InstanceID);
+        float ph = uT * 6.6 + fract(sin(id * 12.9898) * 43758.5453) * 6.2832;
+        float hipY = ${(.95).toFixed(2)} * ${k.toFixed(3)}, shY = 1.42 * ${k.toFixed(3)};
+        float side = smoothstep(-0.07, 0.07, transformed.x) * 2.0 - 1.0;          // يسار/يمين بلا تمزق في المنتصف
+        // الساقان: دوران حول الورك مع وزن يزيد نزولاً
+        float lw = smoothstep(hipY, hipY - 0.45, transformed.y);
+        float la = 0.36 * sin(ph) * side * lw;
+        vec2 d = vec2(transformed.y - hipY, transformed.z);
+        transformed.y = hipY + d.x * cos(la) - d.y * sin(la);
+        transformed.z = d.x * sin(la) + d.y * cos(la);
+        // الذراعان: عكس الساق في الجهة نفسها
+        float aw = smoothstep(0.16, 0.24, abs(transformed.x)) * smoothstep(shY + 0.02, shY - 0.15, transformed.y) * step(hipY - 0.35, transformed.y);
+        float aa = -0.32 * sin(ph) * sign(transformed.x) * aw;
+        vec2 e = vec2(transformed.y - shY, transformed.z);
+        transformed.y = shY + e.x * cos(aa) - e.y * sin(aa);
+        transformed.z = e.x * sin(aa) + e.y * cos(aa);
+        transformed.y += 0.022 * abs(cos(ph)) - 0.011;
+      }`);
+    };
+    m.needsUpdate = true;
+  }
+}
+
 /** حشد من نسخة خفيفة للشخص (InstancedMesh واحد). */
-export function crowdFrom(gltf, n, { kind = 'CrowdIhram', mixed = false } = {}) {
+export function crowdFrom(gltf, n, { kind = 'CrowdIhram', mixed = false, walk = false } = {}) {
   const { geo, mat } = meshPart(gltf, kind);
   geo.translate(-geo.boundingBox?.getCenter?.(new THREE.Vector3())?.x || 0, 0, 0);
   geo.computeBoundingBox();
@@ -319,6 +355,7 @@ export function crowdFrom(gltf, n, { kind = 'CrowdIhram', mixed = false } = {}) 
   const m = Array.isArray(mat) ? mat.map(x => x.clone()) : mat.clone();
   const mesh = new THREE.InstancedMesh(geo, m, n);
   mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  if (walk) walkShader(mesh, Array.isArray(m) ? m : [m], geo.boundingBox.max.y - geo.boundingBox.min.y);
   if (mixed) {
     const col = new THREE.Color();
     for (let i = 0; i < n; i++) { col.setHSL(0.07, 0.25, 0.55 + Math.random() * 0.45); mesh.setColorAt(i, col); }
