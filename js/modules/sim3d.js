@@ -24,9 +24,30 @@ import { buildCity, mountExplore, ICON } from './sim3d-explore.js';
 const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, haram: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
 const MREAL = () => (GL.mashaer_real && GL.mashaerReal ? GL.mashaerReal : null);
 const REAL = () => (GL.makkah_city && GL.makkahReal ? GL.makkahReal : null);
-let RENDERER = null;  // لإضاءة HDRI داخل دوال البناء
+let RENDERER = null;
+// ---------- مستويات جودة الرسومات (تلقائي أو يدوي) ----------
+// منخفضة: بلا ظلال حيّة ودقة أقل وحشود أخف — للجوالات الضعيفة
+const QPROF = {
+  low: { dpr: 1, aa: false, shadow: 0, crowd: .35, env: .8 },
+  med: { dpr: 1.5, aa: true, shadow: 1024, crowd: .7, env: 1 },
+  high: { dpr: 2, aa: true, shadow: 2048, crowd: 1, env: 1 },
+};
+function detectQuality() {
+  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
+  let gpu = '';
+  try { const c = document.createElement('canvas').getContext('webgl'); const e = c && c.getExtension('WEBGL_debug_renderer_info'); gpu = e ? String(c.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; } catch { /* */ }
+  const weakGpu = /Mali-[2-7]|Mali-G(31|51|52|57)|Adreno \(TM\) ?[2-5]\d\d|Adreno [2-5]\d\d|PowerVR|SwiftShader|llvmpipe/i.test(gpu);
+  const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+  if (weakGpu || mem <= 3 || cores <= 4) return 'low';
+  if (mobile || mem <= 6) return 'med';
+  return 'high';
+}
+const QSET = store.get('simQ', 'auto');
+const QLEVEL = QSET === 'auto' ? detectQuality() : QSET;
+const QP = QPROF[QLEVEL] || QPROF.med;  // لإضاءة HDRI داخل دوال البناء
 // إضاءة محيطية من صورة HDRI حرة (CC0) — تُطبَّق حين تجهز دون تعطيل المشهد
 function useHDR(scene, file, k = .5) {
+  k *= QP.env;
   scene.userData.envFile = file; scene.environmentIntensity = k;
   if (!RENDERER) return;
   AS.hdrEnvironment(RENDERER, file).then(t => { if (scene.userData.envFile === file) scene.environment = t; }).catch(() => {});
@@ -48,14 +69,15 @@ const lerp = THREE.MathUtils.lerp;
 class Engine {
   constructor(host) {
     this.host = host;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.dpr = Math.min(devicePixelRatio || 1, 1.75);
+    this.renderer = new THREE.WebGLRenderer({ antialias: QP.aa, powerPreference: 'high-performance' });
+    this.dprMax = Math.min(devicePixelRatio || 1, QP.dpr);
+    this.dpr = this.dprMax;
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.enabled = QP.shadow > 0;
+    this.renderer.shadowMap.type = QLEVEL === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     host.prepend(this.renderer.domElement);
     // إضاءة محيطية واقعية (PMREM + RoomEnvironment) لانعكاسات الذهب والرخام والقماش
     this.envMap = AS.roomEnvironment(this.renderer);
@@ -105,8 +127,9 @@ class Engine {
     this.frames++; this.fpsT += dt;
     if (this.fpsT >= 1) {
       this.fps = Math.round(this.frames / this.fpsT); this.frames = 0; this.fpsT = 0;
-      if (this.fps < 42 && this.dpr > .8) { this.dpr = Math.max(.8, this.dpr - .2); this.renderer.setPixelRatio(this.dpr); this.resize(); }
-      else if (this.fps > 58 && this.dpr < Math.min(devicePixelRatio, 1.75)) { this.dpr = Math.min(devicePixelRatio, 1.75, this.dpr + .1); this.renderer.setPixelRatio(this.dpr); this.resize(); }
+      const lo = QLEVEL === 'low' ? .6 : .8;
+      if (this.fps < 42 && this.dpr > lo) { this.dpr = Math.max(lo, this.dpr - .2); this.renderer.setPixelRatio(this.dpr); this.resize(); }
+      else if (this.fps > 58 && this.dpr < this.dprMax) { this.dpr = Math.min(this.dprMax, this.dpr + .1); this.renderer.setPixelRatio(this.dpr); this.resize(); }
       this.onFps?.(this.fps);
     }
   }
@@ -208,15 +231,15 @@ function label(text, { size = 1, color = '#fff', bg = 'rgba(6,30,22,.78)' } = {}
   s.scale.set(4 * size, 1 * size, 1); s.renderOrder = 10;
   return s;
 }
-function lights(scene, { sun = 1.6, sky = 0xbfd8ff, ground = 0x6b5a44, hemi = .9, shadow = true, sunPos = [30, 60, 20], size = 40 } = {}) {
+function lights(scene, { sun = 1.6, sky = 0xbfd8ff, ground = 0x6b5a44, hemi = .9, shadow = true, sunPos = [30, 60, 20], size = 40, sunColor = 0xfff2dd } = {}) {
   const h = new THREE.HemisphereLight(sky, ground, hemi); scene.add(h);
-  const d = new THREE.DirectionalLight(0xfff2dd, sun); d.position.set(...sunPos);
-  if (shadow) { d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: 300 }); d.shadow.bias = -.0005; }
+  const d = new THREE.DirectionalLight(sunColor, sun); d.position.set(...sunPos);
+  if (shadow && QP.shadow) { d.castShadow = true; d.shadow.mapSize.set(QP.shadow, QP.shadow); d.shadow.radius = 3; Object.assign(d.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: 300 }); d.shadow.bias = -.0005; }
   scene.add(d);
   return { h, d };
 }
-function skyDome(scene, top = '#7fb2e5', bottom = '#f6e7c8', r = 3000) {
-  const tx = canvasTex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, top); gr.addColorStop(.55, bottom); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+function skyDome(scene, top = '#7fb2e5', bottom = '#f6e7c8', r = 3000, mid = null) {
+  const tx = canvasTex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, top); if (mid) gr.addColorStop(.36, mid); gr.addColorStop(mid ? .5 : .55, bottom); gr.addColorStop(1, bottom); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 16), new THREE.MeshBasicMaterial({ map: tx, side: THREE.BackSide, fog: false, depthWrite: false }));
   m.userData.sky = true; scene.add(m); return m;
 }
@@ -608,7 +631,7 @@ function haramReal(scene) {
     if (!o.isMesh) return;
     const n = o.name;
     o.receiveShadow = true;
-    o.castShadow = /^(Portico|PorticoDomes|MatafBldg)$/.test(n);
+    o.castShadow = QLEVEL === 'high' && /^(Portico|PorticoDomes|MatafBldg)$/.test(n);
     if (/^(Lamps|MatafInterior|PorticoGold)$/.test(n)) o.castShadow = false;
     const ms = Array.isArray(o.material) ? o.material : [o.material];
     ms.forEach(m => { if (m.name === 'CourtMarble') { m.envMapIntensity = 1.2; m.roughness = .18; } if (m.name === 'LampGlow' || m.name === 'InteriorLit') m.userData.glow = true; });
@@ -622,16 +645,25 @@ function haramReal(scene) {
 function addKaabaGLB(K) {
   const k = AS.instance(GL.kaaba);
   k.position.y = .015;
-  k.traverse(o => { if (o.isMesh) { o.castShadow = o.name !== 'Mataf'; o.receiveShadow = true; } });
+  k.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.name !== 'Mataf'; o.receiveShadow = true;
+    // الكسوة: سواد عميق غير لامع حتى لا تبدو بنية تحت الشمس الدافئة
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    ms.forEach(m => { if (m.name === 'Kiswah') { m.color.setScalar(.55); m.roughness = .92; m.envMapIntensity = .25; } });
+  });
   K.add(k);
 }
 
 function buildHaram(scene, { crowdN = 1400 } = {}) {
   scene.background = null;
-  skyDome(scene, '#5f9bd6', '#f3e2bf');
-  scene.fog = new THREE.Fog(0xf0e0c0, 200, 1100);
-  useHDR(scene, 'quarry_01_1k.hdr', .55);
-  lights(scene, { sun: 2.1, hemi: .8, sunPos: [60, 120, 40], size: 70 });
+  // عصرٌ ذهبي: شمس منخفضة دافئة وظلال طويلة وسماء تتدرج إلى الكهرماني
+  skyDome(scene, '#2c66b4', '#f4cf98', 3000, '#86b4e0');
+  scene.fog = new THREE.Fog(0xf1d2a6, 260, 1300);
+  useHDR(scene, 'quarry_01_1k.hdr', .5);
+  const L = lights(scene, { sun: 2.6, hemi: .55, sky: 0xc9dcff, ground: 0x8a6a48, sunPos: [-95, 70, 80], size: 95, sunColor: 0xffd6a0 });
+  L.d.shadow.camera.far = 400; L.d.shadow.bias = -.0004; L.d.shadow.normalBias = .04;
+  crowdN = Math.round(crowdN * QP.crowd);
   const marble = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(160,160,170,.25)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(Math.random() * w, Math.random() * h); g.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h); g.stroke(); } g.strokeStyle = 'rgba(120,120,120,.35)'; g.strokeRect(0, 0, w, h); }, [40, 40]);
   const real = REAL();
   const ground = new THREE.Mesh(new THREE.CircleGeometry(real ? 150 : 400, real ? 96 : 64), M.std(0xffffff, { map: marble, roughness: .35 }));
@@ -1066,6 +1098,7 @@ export async function mount(view, ctx) {
   <div class="tabs sim-tabs" id="simTabs"><button data-s="salah">الصلاة</button><button data-s="umrah">العمرة</button><button data-s="hajj">الحج</button><button data-s="explore" class="new">${ICON.kaaba}<span>استكشف مكة</span></button></div>
   <div class="sim" id="sim">
     <span class="sim-fps" id="simFps">— fps</span>
+    <label class="sim-q" title="جودة الرسومات"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><select id="simQ" aria-label="جودة الرسومات"><option value="auto">جودة تلقائية</option><option value="low">جودة منخفضة</option><option value="med">جودة متوسطة</option><option value="high">جودة عالية</option></select></label>
     <div class="sim-hint" id="simHint" hidden>اسحب للنظر • W A S D أو الأسهم للتحرك • Shift للإسراع</div>
     <div class="joy" id="joy"><i></i></div>
     <button class="sim-chip" id="camNear" hidden></button>
@@ -1120,6 +1153,9 @@ export async function mount(view, ctx) {
   try { eng = new Engine(host); }
   catch { host.innerHTML = '<div class="empty" style="color:#fff">متصفحك لا يدعم WebGL اللازم للعرض ثلاثي الأبعاد.</div>'; return; }
   eng.onFps = (f) => { const el = $('#simFps'); if (el) el.textContent = `${f} fps`; };
+  const qs = $('#simQ'); qs.value = QSET;
+  qs.title = `المستوى الحالي: ${{ low: 'منخفضة', med: 'متوسطة', high: 'عالية' }[QLEVEL]}`;
+  qs.onchange = () => { store.set('simQ', qs.value); location.reload(); };
   RENDERER = eng.renderer;
   // منظور «أنت» (خلف الكتف) أو المنظور البعيد داخل الجولة الموجّهة
   eng.camView = store.get('simCamView', 'near');
