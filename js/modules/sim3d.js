@@ -1133,7 +1133,7 @@ export async function mount(view, ctx) {
     <div class="xp-body" id="xpBody"></div>
     <nav class="xp-bar" id="xpBar" aria-label="أقسام الاستكشاف"></nav>
   </div>
-  <p class="sim-credit">مكة والمشاعر من بيانات حقيقية: المباني والطرق والأبواب © مساهمو OpenStreetMap (ODbL) · صور الأرض Sentinel-2 cloudless 2024 من EOX (CC BY-NC-SA 4.0، بيانات Copernicus المعدّلة) · الارتفاعات Terrain Tiles (Mapzen/AWS). المواقع تعليمية تقريبية.</p>
+  <p class="sim-credit">مكة والمشاعر من بيانات حقيقية: المباني والطرق والأبواب © مساهمو OpenStreetMap (ODbL) · صور الأرض Sentinel-2 cloudless 2024 من EOX (CC BY-NC-SA 4.0، بيانات Copernicus المعدّلة) · الارتفاعات Terrain Tiles (Mapzen/AWS) · الكعبة ومقام إبراهيم وحجر إسماعيل من مجسم «Masjid al-Haram» لـ Mostafa 1001 على Fab (CC BY 4.0). المواقع تعليمية تقريبية.</p>
   <!-- لوحة الشرح والتحكم أسفل المشهد حتى لا تحجب المحاكاة -->
   <div class="sim-panel" id="simPanel">
     <div class="sim-ctrl" id="simModes">
@@ -1548,7 +1548,7 @@ export async function mount(view, ctx) {
     const ov = $('#simLoad'), bar = $('#simLoadBar'), txt = $('#simLoadTxt');
     ov.hidden = false; $('#simLoadErr').hidden = true; $('#simLoadT').textContent = 'جارٍ تحميل المجسمات ثلاثية الأبعاد…';
     try {
-      const FILE = (k) => (k === 'haram' && QLEVEL === 'high' ? 'haram_hd' : k) + '.glb';   // الحرم الفخم للأجهزة القوية
+      const FILE = (k) => (k === 'haram' && QLEVEL === 'high' ? 'haram_hd' : k === 'kaaba' ? 'kaaba_fab' : k) + '.glb';   // الكعبة من مجسم Mostafa 1001 (CC BY 4.0)   // الحرم الفخم للأجهزة القوية
       const got = await AS.loadAll(need.map(FILE), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
       need.forEach(k => { GL[k] = got[FILE(k)]; });
       if (GL.person && !AS.hasMixamo('walk1')) await fetch(`assets/data/mixamo.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).then(d => d && AS.setMixamo(d)).catch(() => {});
