@@ -253,7 +253,9 @@ def haram_parts(M):
             s += L
     objs.append(make_mesh('HaramFacade', v, f, np.array(uv, np.float32), None, M['arc']))
     allh = unary_union(parts)
-    objs.append(poly_tris(allh.difference(Point(0, 0).buffer(76, 64)), RT, 18, 'HaramRoof', M['hroof']))
+    lay = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'data', 'haram_layout.json')
+    hole = Polygon(json.load(open(lay))['roofHole']) if os.path.exists(lay) else Point(0, 0).buffer(76, 64)   # فتحة مبنى المطاف (build_haram.py)
+    objs.append(poly_tris(allh.difference(hole), RT, 18, 'HaramRoof', M['hroof']))
     objs.append(poly_tris(allh.difference(Point(0, 0).buffer(149.5, 96)), 0.0, 6, 'HaramFloor', M['marble']))
     return objs
 

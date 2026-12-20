@@ -117,8 +117,8 @@ function buildRealCity(scene, K) {
   scene.add(city);
   // الحزام العلوي لصحن المطاف وأدوار المسعى العليا (بارتفاعها الحقيقي نحو 30 م)
   const band = arcadeTex('#e9e0cd', '#7f705a'); band.repeat.set(9, 1);
-  const inner = new THREE.Mesh(new THREE.CylinderGeometry(76.25, 76.25, 7.6, 128, 1, true), new THREE.MeshStandardMaterial({ map: band, roughness: .8, side: THREE.BackSide }));
-  inner.position.y = 19.8; scene.add(inner);
+  if (!GL.haram) { const inner = new THREE.Mesh(new THREE.CylinderGeometry(76.25, 76.25, 7.6, 128, 1, true), new THREE.MeshStandardMaterial({ map: band, roughness: .8, side: THREE.BackSide }));
+  inner.position.y = 19.8; scene.add(inner); }
   const mLen = MS.SAFA - MS.MARWA + 14, mz = (MS.SAFA + MS.MARWA) / 2 - 3;
   const mt = arcadeTex('#ece4d2', '#857660'); mt.repeat.set(mLen / 22, 1.4);
   const roofM = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: .5 });

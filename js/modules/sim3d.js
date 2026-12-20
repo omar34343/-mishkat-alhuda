@@ -21,7 +21,7 @@ import { A, P, walkPose } from './sim3d-poses.js';
 import { buildCity, mountExplore, ICON } from './sim3d-explore.js';
 
 // المجسمات المحمّلة (تُملأ قبل بناء المشاهد؛ إن تعذّر التحميل تُستخدم البدائل الإجرائية)
-const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
+const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, haram: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
 const MREAL = () => (GL.mashaer_real && GL.mashaerReal ? GL.mashaerReal : null);
 const REAL = () => (GL.makkah_city && GL.makkahReal ? GL.makkahReal : null);
 let RENDERER = null;  // لإضاءة HDRI داخل دوال البناء
@@ -557,6 +557,8 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real }) {
   const H = GL.haram_env, MS = GL.masa;
   const inMasa = (x, z) => Math.abs(x - MX) < 20 && z > MARWA - 20 && z < SAFA + 20;
   const ring = (R, sc) => { const N = Math.round(2 * Math.PI * R / (6.8 * sc)), out = []; for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; out.push([x, z, Math.atan2(-Math.cos(a), -Math.sin(a))]); } return out; };
+  if (real && GL.haram) haramReal(scene);
+  else {
   const inner = ring(64, 1), outer = ring(118, 1.35).filter(([x, z]) => !inMasa(x, z));
   const bays = AS.instancedParts(H, 'ArcadeBay', inner.length + outer.length);
   const lamps = AS.instancedParts(H, 'ArcadeLamp', inner.length, { shadows: false });
@@ -565,6 +567,7 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real }) {
   outer.forEach(([x, z, r]) => bays.set(k++, x, 0, z, r, 1.35));
   bays.finish(k); lamps.commit();
   scene.add(bays.group, lamps.group);
+  }
   // المآذن حول الحرم (تتجنب مبنى المسعى) — في المدينة الحقيقية تُوضع في مواقعها عند الأبواب
   const mins = [];
   if (!real) {
@@ -596,6 +599,23 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real }) {
   [['الصفا', SAFA + 6], ['المروة', MARWA - 6]].forEach(([n, z]) => { const lb = label(n, { size: 1.6 }); lb.position.set(MX, 7.5, z); scene.add(lb); });
   // جدار المسجد الخارجي البعيد خلف الرواق الثاني
   if (!GL.makkah) { const outerWall = new THREE.Mesh(new THREE.CylinderGeometry(150, 150, 34, 96, 1, true), M.std(0xebe4d4, { side: THREE.BackSide, roughness: .8 })); outerWall.position.y = 17; scene.add(outerWall); }
+}
+
+// المسجد الحرام بتخطيطه الحقيقي (haram.glb): صحن المطاف، الرواق العثماني بقبابه، ومبنى توسعة المطاف بطوابقه
+function haramReal(scene) {
+  const g = AS.instance(GL.haram);
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    const n = o.name;
+    o.receiveShadow = true;
+    o.castShadow = /^(Portico|PorticoDomes|MatafBldg)$/.test(n);
+    if (/^(Lamps|MatafInterior|PorticoGold)$/.test(n)) o.castShadow = false;
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    ms.forEach(m => { if (m.name === 'CourtMarble') { m.envMapIntensity = 1.2; m.roughness = .18; } if (m.name === 'LampGlow' || m.name === 'InteriorLit') m.userData.glow = true; });
+  });
+  scene.add(g);
+  scene.userData.haram = g;
+  return g;
 }
 
 // الكعبة والمطاف من kaaba.glb (يحلّ محل الصندوق والزخارف الإجرائية)
@@ -1446,7 +1466,7 @@ export async function mount(view, ctx) {
   eng.clear = () => { origClear(); eng.updaters.add(tickSteps); };
 
   // ----- تحميل المجسمات المنفصلة قبل بناء المشهد -----
-  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city'], hajj: ['person', 'kaaba', 'haram_env', 'masa', 'mashaer', 'makkah', 'makkah_city', 'mashaer_real'], explore: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city'] };
+  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city', 'haram'], hajj: ['person', 'kaaba', 'haram_env', 'masa', 'mashaer', 'makkah', 'makkah_city', 'mashaer_real', 'haram'], explore: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city', 'haram'] };
   let xp = null;   // وضع «استكشف مكة» النشط
   let simple = false, loadTok = 0;
   async function ensureModels(name) {
