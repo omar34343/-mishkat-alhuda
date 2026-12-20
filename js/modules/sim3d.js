@@ -21,7 +21,9 @@ import { A, P, walkPose } from './sim3d-poses.js';
 import { buildCity, mountExplore, ICON } from './sim3d-explore.js';
 
 // المجسمات المحمّلة (تُملأ قبل بناء المشاهد؛ إن تعذّر التحميل تُستخدم البدائل الإجرائية)
-const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null };
+const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
+const MREAL = () => (GL.mashaer_real && GL.mashaerReal ? GL.mashaerReal : null);
+const REAL = () => (GL.makkah_city && GL.makkahReal ? GL.makkahReal : null);
 let RENDERER = null;  // لإضاءة HDRI داخل دوال البناء
 // إضاءة محيطية من صورة HDRI حرة (CC0) — تُطبَّق حين تجهز دون تعطيل المشهد
 function useHDR(scene, file, k = .5) {
@@ -82,6 +84,8 @@ class Engine {
   }
   tick() {
     const dt = Math.min(this.clock.getDelta(), .1);
+    const far = this.scene.userData.far || 6000;   // المدينة الحقيقية تحتاج مدى رؤية أبعد
+    if (this.camera.far !== far) { this.camera.far = far; this.camera.near = far > 6000 ? .12 : .05; this.camera.updateProjectionMatrix(); }
     for (const u of this.updaters) u(dt);
     if (this.fly) {
       const f = this.fly; f.t += dt / f.dur; const k = ease(Math.min(1, f.t));
@@ -549,7 +553,7 @@ function haramSurroundProc(scene, marble, { MX, SAFA, MARWA, G1, G2 }) {
 }
 
 // المسجد الحرام من الوحدات: رواقان دائريان بطابقين، مآذن، برج الساعة، المسعى، وموزعات زمزم
-function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam }) {
+function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real }) {
   const H = GL.haram_env, MS = GL.masa;
   const inMasa = (x, z) => Math.abs(x - MX) < 20 && z > MARWA - 20 && z < SAFA + 20;
   const ring = (R, sc) => { const N = Math.round(2 * Math.PI * R / (6.8 * sc)), out = []; for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; out.push([x, z, Math.atan2(-Math.cos(a), -Math.sin(a))]); } return out; };
@@ -561,12 +565,14 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam }) {
   outer.forEach(([x, z, r]) => bays.set(k++, x, 0, z, r, 1.35));
   bays.finish(k); lamps.commit();
   scene.add(bays.group, lamps.group);
-  // المآذن حول الحرم (تتجنب مبنى المسعى)
+  // المآذن حول الحرم (تتجنب مبنى المسعى) — في المدينة الحقيقية تُوضع في مواقعها عند الأبواب
   const mins = [];
+  if (!real) {
   for (let i = 0; i < 9; i++) { let a = i / 9 * Math.PI * 2 + .2; let x = Math.cos(a) * 150, z = Math.sin(a) * 150; if (inMasa(x, z)) { a += .28; x = Math.cos(a) * 150; z = Math.sin(a) * 150; } mins.push([x, z]); }
   const mn = AS.instancedParts(H, 'Minaret', mins.length);
   mins.forEach(([x, z], i) => mn.set(i, x, 0, z, 0, 1)); mn.commit(); scene.add(mn.group);
   scene.add(AS.place(H, 'ClockTower', -40, 0, 330, 0, .65, { shadows: false }));
+  }
   // موزعات ماء زمزم متجهة نحو الكعبة
   const zr = Math.atan2(-zamzam.x, -zamzam.z);
   scene.add(AS.place(H, 'ZamzamStation', zamzam.x, 0, zamzam.z, zr));
@@ -607,10 +613,12 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   useHDR(scene, 'quarry_01_1k.hdr', .55);
   lights(scene, { sun: 2.1, hemi: .8, sunPos: [60, 120, 40], size: 70 });
   const marble = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(160,160,170,.25)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(Math.random() * w, Math.random() * h); g.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h); g.stroke(); } g.strokeStyle = 'rgba(120,120,120,.35)'; g.strokeRect(0, 0, w, h); }, [40, 40]);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64), M.std(0xffffff, { map: marble, roughness: .35 }));
+  const real = REAL();
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(real ? 150 : 400, real ? 96 : 64), M.std(0xffffff, { map: marble, roughness: .35 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   // الكعبة المشرفة
-  const K = new THREE.Group(); K.rotation.y = -Math.PI / 4; scene.add(K);
+  // في المدينة الحقيقية: المشهد مدوّر بزاوية φ ليصطف المسعى على المحور z، فتُدار الكعبة بالقدر نفسه (أركانها نحو الجهات الأصلية)
+  const K = new THREE.Group(); K.rotation.y = -Math.PI / 4 - (real ? real.phi : 0); scene.add(K);
   const W = 12, D = 10, H = 13;
   if (GL.kaaba) addKaabaGLB(K); else buildKaabaProc(K, W, D, H);
   const world = (local) => K.localToWorld(local.clone());
@@ -620,9 +628,11 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
     multazam: world(V3(W / 2 - 1.1, 0, -D / 2 - 1.3)), kaaba: V3(0, 0, 0),
     hijrW: [world(V3(-W / 2, 0, -D / 2 + 1)), world(V3(-W / 2 - 11, 0, -D / 2 + 1)), world(V3(-W / 2 - 11, 0, D / 2 - 1)), world(V3(-W / 2, 0, D / 2 - 1))] };
   // الأروقة والمآذن والمسعى وزمزم: من مجسمات GLB، وإلا البديل الإجرائي
-  const MX = 95, SAFA = 60, MARWA = -260, G1 = -20, G2 = -95;  // المسعى والعلمان الأخضران
+  // المسعى والعلمان الأخضران (المواقع الحقيقية من OpenStreetMap عند توفرها)
+  const MX = real ? 126 : 95, SAFA = real ? 84 : 60, MARWA = real ? -283 : -260;
+  const G1 = real ? Math.round(SAFA - (SAFA - MARWA) * .25) : -20, G2 = real ? Math.round(SAFA - (SAFA - MARWA) * .484) : -95;
   const zamzam = V3(40, 0, -25);
-  if (GL.haram_env && GL.masa) haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam });
+  if (GL.haram_env && GL.masa) haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real });
   else haramSurroundProc(scene, marble, { MX, SAFA, MARWA, G1, G2 });
   // الحشود حول الكعبة
   const C = crowd(scene, crowdN, { mixed: true });
@@ -634,7 +644,7 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   const lbls = [['الحجر الأسود', P.stone, 3.2], ['مقام إبراهيم', P.maqam, 4], ['الركن اليماني', P.yamani, 3.2]];
   lbls.forEach(([n, p, y]) => { const l = label(n, { size: .9 }); l.position.copy(p).setY(y); scene.add(l); });
   // مدينة مكة حول الحرم: السطح والواجهات والأبواب والأبراج والجبال
-  const city = GL.makkah ? buildCity(scene, { GL, AS, label, canvasTex, arcadeTex, arNum }) : null;
+  const city = GL.makkah ? buildCity(scene, { GL, AS, label, canvasTex, arcadeTex, arNum, real, MASA: { MX, SAFA, MARWA } }) : null;
   return { P: { ...P, MX, SAFA, MARWA, G1, G2, zamzam }, upd, city };
 }
 
@@ -652,6 +662,58 @@ function buildMiqat(scene) {
 }
 
 // خريطة المشاعر (1 وحدة = 10 أمتار)
+// خريطة المنطقة الحقيقية: تضاريس وصورة قمر صناعي (1 وحدة = 12 م) مدوّرة ليكون الحرم في الأصل وعرفات على المحور x
+function buildMashaerReal(scene, { night = false } = {}) {
+  const R = MREAL().region, Pt = R.pts, h = Pt.haram, a = Pt.arafat;
+  skyDome(scene, night ? '#070b1c' : '#6aa3dc', night ? '#1c2440' : '#f0dcb4', 5000);
+  useHDR(scene, night ? 'moonless_golf_1k.hdr' : 'quarry_01_1k.hdr', night ? .3 : .45);
+  scene.fog = new THREE.Fog(night ? 0x0c1226 : 0xead7b4, 900, 4200);
+  lights(scene, { sun: night ? .25 : 1.9, hemi: night ? .3 : .85, shadow: false, sky: night ? 0x334466 : 0xbfd8ff, sunPos: [300, 500, 200] });
+  if (night) { const st = new THREE.BufferGeometry(); const pts = []; for (let i = 0; i < 1500; i++) { const an = Math.random() * Math.PI * 2, e = Math.random() * 1.4; pts.push(Math.cos(an) * 4000 * Math.cos(e), 4000 * Math.sin(e), Math.sin(an) * 4000 * Math.cos(e)); } st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xffffff, size: 2, fog: false }))); }
+  scene.userData.far = 9000;
+  const al = Math.atan2(a[1] - h[1], a[0] - h[0]), ca = Math.cos(al), sa = Math.sin(al);
+  const T = ([x, z]) => { const dx = x - h[0], dz = z - h[1]; return [dx * ca + dz * sa, -dx * sa + dz * ca]; };
+  const g = new THREE.Group(); g.rotation.y = al; g.position.set(-(h[0] * ca + h[1] * sa), 0, -(-h[0] * sa + h[1] * ca)); scene.add(g);
+  const terr = AS.place(GL.mashaer_real, 'TerrainRegion', 0, 0, 0, 0, 1, { shadows: false }); terr.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); g.add(terr);
+  if (night) terr.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setRGB(.32, .34, .45); } });
+  const Hg = heightGrid(R.grid, R.grid.nx, R.grid.nz, R.halfX, R.halfZ);
+  const H = (x, z) => { const rx = x * ca - z * sa + h[0], rz = x * sa + z * ca + h[1]; return Hg(rx, rz); };
+  const pos = Object.fromEntries(Object.entries(Pt).map(([k, v]) => [k, T(v)]));
+  const nam = T([a[0] - 1839 / R.scale, a[1] + 201 / R.scale]);
+  // المسار عبر الوادي: الحرم ← الجمرات ← منى ← مزدلفة ← عرفات
+  const mid = (p, q, t = .5) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const seq = [pos.haram, mid(pos.haram, pos.jamarat), pos.jamarat, pos.mina, mid(pos.mina, pos.muzdalifah), pos.muzdalifah, mid(pos.muzdalifah, pos.arafat), pos.arafat];
+  const curve = new THREE.CatmullRomCurve3(seq.map(([x, z]) => V3(x, 0, z)));
+  const N = 400, samp = curve.getSpacedPoints(N);
+  const u = {}; for (const k of ['haram', 'jamarat', 'mina', 'muzdalifah', 'arafat']) { let bi = 0, bd = 1e9; samp.forEach((p, i) => { const d = (p.x - pos[k][0]) ** 2 + (p.z - pos[k][1]) ** 2; if (d < bd) { bd = d; bi = i; } }); u[k] = bi / N; }
+  const roadC = new THREE.CatmullRomCurve3(samp.map(p => V3(p.x, H(p.x, p.z) + 1.4, p.z)));
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(roadC, 600, 2.4, 5, false), new THREE.MeshBasicMaterial({ color: night ? 0xffd27a : 0xe2bd52, fog: false })));
+  // الحرم والكعبة
+  const hy = H(0, 0);
+  const haram = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 2.5, 32), M.lam(0xf6f2ea)); haram.position.y = hy + 1.25; scene.add(haram);
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 2.6), M.lam(0x111111)); kb.position.y = hy + 3.6; kb.rotation.y = Math.PI / 4; scene.add(kb);
+  // خيام منى الحقيقية مصغّرة، ومخيمات عرفات
+  if (GL.mashaer) {
+    const tp = R.tents.map(T);
+    const t1 = AS.instancedParts(GL.mashaer, 'MinaTent', tp.length, { shadows: false }); tp.forEach(([x, z], i) => t1.set(i, x, H(x, z), z, al, .3)); t1.commit(); scene.add(t1.group);
+    const ap = []; for (let i = 0; i < 900; i++) { const an = Math.random() * Math.PI * 2, r = 25 + Math.sqrt(Math.random()) * 110; const x = pos.arafat[0] - 60 + Math.cos(an) * r * 1.4, z = pos.arafat[1] + Math.sin(an) * r * .8; ap.push([x, z]); }
+    const t2 = AS.instancedParts(GL.mashaer, 'ArafatTent', ap.length, { shadows: false }); ap.forEach(([x, z], i) => t2.set(i, x, H(x, z), z, al, .3)); t2.commit(); scene.add(t2.group);
+  }
+  const jam = new THREE.Mesh(new THREE.BoxGeometry(34, 3, 6), M.lam(0xe4ddcf)); jam.position.set(pos.jamarat[0], H(...pos.jamarat) + 1.5, pos.jamarat[1]); jam.rotation.y = -.5; scene.add(jam);
+  const nm = new THREE.Mesh(new THREE.BoxGeometry(14, 4, 10), M.lam(0xefe8da)); nm.position.set(nam[0], H(...nam) + 2, nam[1]); scene.add(nm);
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(.9, 7, .9), M.lam(0xffffff)); pillar.position.set(pos.arafat[0], H(...pos.arafat) + 6, pos.arafat[1]); scene.add(pillar);
+  const mash = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 7), M.lam(0xefe8da)); mash.position.set(pos.muzdalifah[0], H(...pos.muzdalifah) + 2, pos.muzdalifah[1]); scene.add(mash);
+  const L = [['المسجد الحرام', pos.haram, 34], ['الجمرات', pos.jamarat, 30], ['منى', pos.mina, 42], ['مزدلفة (المشعر الحرام)', pos.muzdalifah, 38], ['جبل الرحمة — عرفات', pos.arafat, 44], ['مسجد نمرة', nam, 30]];
+  L.forEach(([n, [x, z], y]) => { const s_ = label(n, { size: 9 }); s_.position.set(x, H(x, z) + y, z); scene.add(s_); });
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd34d })); scene.add(beacon);
+  beacon.add(new THREE.PointLight(0xffd34d, 4000, 300, 2));
+  const NP = 6000, arr = new Float32Array(NP * 3), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2 })));
+  const placeCrowd = (cx, cz, rx, rz) => { for (let i = 0; i < NP; i++) { const an = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()); const x = cx + Math.cos(an) * r * rx, z = cz + Math.sin(an) * r * rz; arr[i * 3] = x; arr[i * 3 + 1] = H(x, z) + 1.2; arr[i * 3 + 2] = z; } pg.attributes.position.needsUpdate = true; };
+  const crowdAt = { mina: [...pos.mina, 70, 40], arafat: [pos.arafat[0] - 60, pos.arafat[1], 150, 90], muzdalifah: [...pos.muzdalifah, 70, 45], jamarat: [...pos.jamarat, 40, 18] };
+  return { curve, H, beacon, placeCrowd, route: seq, u, pos, crowdAt };
+}
+
 function buildMashaer(scene, { night = false } = {}) {
   skyDome(scene, night ? '#070b1c' : '#6aa3dc', night ? '#1c2440' : '#f0dcb4', 5000);
   useHDR(scene, night ? 'moonless_golf_1k.hdr' : 'quarry_01_1k.hdr', night ? .3 : .45);
@@ -793,15 +855,41 @@ function buildMina(scene) {
 // ---------------------------------------------------------------------
 //  المشاعر من mashaer.glb (خيام، جبل الرحمة، مسجد نمرة، المشعر الحرام، أبراج الإنارة، الجمرات)
 // ---------------------------------------------------------------------
+// ---------- المشاعر الحقيقية: تضاريس وصور قمر صناعي وخيام منى من OpenStreetMap ----------
+function heightGrid(g, nx = g.n, nz = g.n, hx = g.half, hz = g.half) {
+  const bin = atob(g.d), a = new Int16Array(bin.length / 2);
+  for (let i = 0; i < a.length; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); a[i] = v > 32767 ? v - 65536 : v; }
+  return (x, z) => {
+    let u = (x + hx) / (2 * hx) * (nx - 1), v = (z + hz) / (2 * hz) * (nz - 1);
+    u = Math.min(Math.max(u, 0), nx - 1.001); v = Math.min(Math.max(v, 0), nz - 1.001);
+    const i = Math.floor(v), j = Math.floor(u), fu = u - j, fv = v - i;
+    const q = (r, c) => a[r * nx + c] / 10;
+    return q(i, j) * (1 - fu) * (1 - fv) + q(i, j + 1) * fu * (1 - fv) + q(i + 1, j) * (1 - fu) * fv + q(i + 1, j + 1) * fu * fv;
+  };
+}
+/** يستبدل الأرض المسطحة بتضاريس المحطة الحقيقية؛ أصل المشهد عند مركز المحطة على منسوب الأرض */
+function realStage(scene, key, names) {
+  const R = MREAL(); if (!R) return null;
+  const J = R[key], [cx, cz, ch] = J.center;
+  scene.children.filter(o => o.userData.ground).forEach(o => scene.remove(o));
+  const g = new THREE.Group(); g.position.set(-cx, -ch - .25, -cz); scene.add(g);
+  for (const n of names) { if (!GL.mashaer_real.scene.getObjectByName(n)) continue; const o = AS.place(GL.mashaer_real, n, 0, 0, 0, 0, 1, { shadows: false }); o.traverse(m => { if (m.isMesh) { m.receiveShadow = true; m.frustumCulled = !/^Terrain/.test(m.name); } }); g.add(o); }
+  const Hg = heightGrid(J.grid);
+  const H = (x, z) => Hg(x + cx, z + cz) - ch;
+  if (scene.fog) { scene.fog.near = Math.max(scene.fog.near, 260); scene.fog.far = Math.max(scene.fog.far, 2400); }
+  scene.userData.far = 9000;
+  return { J, H, group: g };
+}
+
 function groundMesh(name, size, repeat, seg = 60, hfn = null) {
   const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
   if (hfn) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, hfn(p.getX(i), p.getZ(i))); g.computeVertexNormals(); }
-  const m = new THREE.Mesh(g, AS.materialOf(GL.mashaer, name, repeat) || M.std(0xd9c39b)); m.receiveShadow = true; return m;
+  const m = new THREE.Mesh(g, AS.materialOf(GL.mashaer, name, repeat) || M.std(0xd9c39b)); m.receiveShadow = true; m.userData.ground = true; return m;
 }
-function minaretsAt(scene, pts, sc = .55) {
+function minaretsAt(scene, pts, sc = .55, y = 0) {
   if (!GL.haram_env) return;
   const mn = AS.instancedParts(GL.haram_env, 'Minaret', pts.length);
-  pts.forEach(([x, z], i) => mn.set(i, x, 0, z, 0, sc)); mn.commit(); scene.add(mn.group);
+  pts.forEach(([x, z], i) => mn.set(i, x, y, z, 0, sc)); mn.commit(); scene.add(mn.group);
 }
 function signAt(scene, name, x, z, vx, vz, y = 3.2) { const o = AS.place(GL.mashaer, name, x, y, z, 0, 1); faceTo(o, vx, vz); scene.add(o); return o; }
 
@@ -812,23 +900,28 @@ function buildArafatGLB(scene, { dusk = false } = {}) {
   useHDR(scene, 'quarry_01_1k.hdr', dusk ? .3 : .55);
   const H = (x, z) => Math.hypot(x, z) > 330 ? (Math.hypot(x, z) - 330) * .35 : Math.sin(x * .02) * Math.cos(z * .025) * .4;
   scene.add(groundMesh('GroundSand', 900, 120, 70, H));
-  scene.add(AS.place(GL.mashaer, 'JabalRahmah', 60, 0, -60, .3));
-  const lj = label('جبل الرحمة', { size: 3 }); lj.position.set(60, 44, -60); scene.add(lj);
+  const rs = realStage(scene, 'arafat', ['TerrainArafat', 'BldArafat']);
+  scene.add(AS.place(GL.mashaer, 'JabalRahmah', 60, rs ? rs.J.rahmah[2] - rs.J.center[2] - .4 : 0, -60, .3));
+  
+  const lj = label('جبل الرحمة', { size: 3 }); lj.position.set(60, 44 + (rs ? rs.J.rahmah[2] - rs.J.center[2] : 0), -60); scene.add(lj);
   // مخيمات عرفات
   const pts = [];
   for (let x = -300; x <= 160; x += 15) for (let z = 30; z <= 230; z += 24) if (Math.hypot(x - 60, z + 60) > 80 && !(x > -40 && x < 25 && z < 70)) pts.push([x, z]);
   const tents = AS.instancedParts(GL.mashaer, 'ArafatTent', pts.length);
-  pts.forEach(([x, z], i) => tents.set(i, x, 0, z, 0, 1)); tents.commit(); scene.add(tents.group);
+  const Ha = rs ? rs.H : () => 0;
+  pts.forEach(([x, z], i) => tents.set(i, x, Ha(x, z), z, 0, 1)); tents.commit(); scene.add(tents.group);
   // أعمدة الرذاذ على الطرق
   const mp = []; for (let x = -280; x <= 160; x += 32) for (const z of [18, 120]) mp.push([x, z]);
-  const mist = AS.instancedParts(GL.mashaer, 'MistPole', mp.length); mp.forEach(([x, z], i) => mist.set(i, x, 0, z, 0, 1)); mist.commit(); scene.add(mist.group);
+  const mist = AS.instancedParts(GL.mashaer, 'MistPole', mp.length); mp.forEach(([x, z], i) => mist.set(i, x, Ha(x, z), z, 0, 1)); mist.commit(); scene.add(mist.group);
   // مسجد نمرة بمآذنه الست
-  scene.add(AS.place(GL.mashaer, 'NamirahMosque', -200, 0, -150, 0));
-  minaretsAt(scene, [[-250, -175], [-150, -175], [-250, -125], [-150, -125], [-200, -180], [-200, -120]], .6);
-  const ln = label('مسجد نمرة', { size: 3 }); ln.position.set(-200, 34, -150); scene.add(ln);
+  // مسجد نمرة: في موضعه الحقيقي غرب جبل الرحمة (نحو 1.8 كم) عند توفر البيانات
+  const [nx, nz] = rs ? rs.J.namirah : [-200, -150], ny = rs ? rs.H(nx, nz) : 0;
+  scene.add(AS.place(GL.mashaer, 'NamirahMosque', nx, ny, nz, 0));
+  minaretsAt(scene, [[-50, -25], [50, -25], [-50, 25], [50, 25], [0, -30], [0, 30]].map(([a, b]) => [nx + a, nz + b]), .6, ny);
+  const ln = label('مسجد نمرة', { size: rs ? 14 : 3 }); ln.position.set(nx, ny + (rs ? 70 : 34), nz); scene.add(ln);
   signAt(scene, 'SignArafat', -28, 62, -10, 40);
   const C = crowd(scene, 1500, { mixed: false });
-  for (let i = 0; i < 1500; i++) { let x, z; do { const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 180; x = Math.cos(a) * r - 40; z = Math.sin(a) * r * .6 - 10; } while (Math.hypot(x - 60, z + 60) < 46); C.set(i, x, 0, z, Math.random() * 6); }
+  for (let i = 0; i < 1500; i++) { let x, z; do { const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 180; x = Math.cos(a) * r - 40; z = Math.sin(a) * r * .6 - 10; } while (Math.hypot(x - 60, z + 60) < 46); C.set(i, x, Ha(x, z), z, Math.random() * 6); }
   C.commit();
 }
 
@@ -838,6 +931,7 @@ function buildMuzdalifahGLB(scene) {
   lights(scene, { sun: .35, hemi: .45, sky: 0x5a6a98, ground: 0x1a1410, sunPos: [-30, 60, 20], size: 50 });
   useHDR(scene, 'moonless_golf_1k.hdr', .5);
   scene.add(groundMesh('GroundGravel', 800, 140));
+  const rz = realStage(scene, 'muzdalifah', ['TerrainMuzdalifah', 'BldMuzdalifah']), Hz = rz ? rz.H : () => 0;
   const st = new THREE.BufferGeometry(), pts = []; for (let i = 0; i < 1400; i++) { const a = Math.random() * Math.PI * 2, e = .05 + Math.random() * 1.4; pts.push(Math.cos(a) * 900 * Math.cos(e), 900 * Math.sin(e), Math.sin(a) * 900 * Math.cos(e)); }
   st.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); scene.add(new THREE.Points(st, new THREE.PointsMaterial({ color: 0xffffff, size: 2, fog: false })));
   const moon = new THREE.Mesh(new THREE.SphereGeometry(14, 20, 14), new THREE.MeshBasicMaterial({ color: 0xfff6dd, fog: false })); moon.position.set(-300, 260, -500); scene.add(moon);
@@ -856,7 +950,7 @@ function buildMuzdalifahGLB(scene) {
   signAt(scene, 'SignPebbles', 6.5, 5.5, 2, 12, 2.6);
   signAt(scene, 'SignMuzdalifah', 30, -20, 10, 10);
   const C = crowd(scene, 1200, { mixed: false });
-  for (let i = 0; i < 1200; i++) { let x, z; do { x = (Math.random() - .5) * 320; z = (Math.random() - .5) * 220; } while (Math.hypot(x, z) < 9); C.set(i, x, -.5, z, Math.random() * 6, .8); }
+  for (let i = 0; i < 1200; i++) { let x, z; do { x = (Math.random() - .5) * 320; z = (Math.random() - .5) * 220; } while (Math.hypot(x, z) < 9); C.set(i, x, Hz(x, z) - .5, z, Math.random() * 6, .8); }
   C.commit();
 }
 
@@ -866,17 +960,21 @@ function buildMinaGLB(scene) {
   lights(scene, { sun: 2.2, sunPos: [60, 120, 40], size: 70 });
   useHDR(scene, 'quarry_01_1k.hdr', .5);
   scene.add(groundMesh('GroundSand', 900, 130));
-  const pts = [];
-  for (let i = 0; i < 900; i++) { const x = -270 + (i % 30) * 18 + (Math.floor(i / 30) % 6 === 0 ? 6 : 0), z = -270 + Math.floor(i / 30) * 18; if (Math.abs(z) < 12) continue; pts.push([x, z]); }
-  const tents = AS.instancedParts(GL.mashaer, 'MinaTent', pts.length); pts.forEach(([x, z], i) => tents.set(i, x, 0, z, 0, 1)); tents.commit(); scene.add(tents.group);
-  const hills = new THREE.Mesh(new THREE.ConeGeometry(120, 90, 9), AS.materialOf(GL.mashaer, 'GroundGravel', 30) || M.std(0x8a6f52));
-  for (const x of [-380, 380]) { const h = hills.clone(); h.position.set(x, 45, 0); scene.add(h); }
+  const rs = realStage(scene, 'mina', ['TerrainMina', 'MinaTents', 'BldMina']);
+  if (!rs) {
+    const pts = [];
+    for (let i = 0; i < 900; i++) { const x = -270 + (i % 30) * 18 + (Math.floor(i / 30) % 6 === 0 ? 6 : 0), z = -270 + Math.floor(i / 30) * 18; if (Math.abs(z) < 12) continue; pts.push([x, z]); }
+    const tents = AS.instancedParts(GL.mashaer, 'MinaTent', pts.length); pts.forEach(([x, z], i) => tents.set(i, x, 0, z, 0, 1)); tents.commit(); scene.add(tents.group);
+    const hills = new THREE.Mesh(new THREE.ConeGeometry(120, 90, 9), AS.materialOf(GL.mashaer, 'GroundGravel', 30) || M.std(0x8a6f52));
+    for (const x of [-380, 380]) { const h = hills.clone(); h.position.set(x, 45, 0); scene.add(h); }
+  }
+  const Hm = rs ? rs.H : () => 0;
   signAt(scene, 'SignMina', -14, 14, 0, 30);
   const C = crowd(scene, 600, { mixed: true });
   const ppl = Array.from({ length: 600 }, () => ({ x: -250 + Math.random() * 500, z: (Math.random() - .5) * 16, v: (Math.random() < .5 ? -1 : 1) * (1 + Math.random()) }));
-  const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 260) p.x = -260; if (p.x < -260) p.x = 260; C.set(i, p.x, 0, p.z, p.v > 0 ? -Math.PI / 2 : Math.PI / 2); }); C.commit(); };
-  const lb = label('منى — مدينة الخيام', { size: 4 }); lb.position.set(0, 26, -40); scene.add(lb);
-  return { upd };
+  const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 260) p.x = -260; if (p.x < -260) p.x = 260; C.set(i, p.x, Hm(p.x, p.z), p.z, p.v > 0 ? -Math.PI / 2 : Math.PI / 2); }); C.commit(); };
+  const lb = label('منى — مدينة الخيام', { size: 4 }); lb.position.set(0, 26 + Hm(0, -40), -40); scene.add(lb);
+  return { upd, H: Hm };
 }
 
 function buildJamaratGLB(scene) {
@@ -885,20 +983,24 @@ function buildJamaratGLB(scene) {
   lights(scene, { sun: 2.1, sunPos: [40, 90, 30], size: 80 });
   useHDR(scene, 'quarry_01_1k.hdr', .6);
   scene.add(groundMesh('GroundSand', 600, 90));
-  // منشأة الجمرات: طابقان من وحدات بطول 21 م
-  const n = 21, lv = AS.instancedParts(GL.mashaer, 'JamaratLevel', n * 2), lg = AS.instancedParts(GL.mashaer, 'JamaratLevelGlow', n * 2, { shadows: false });
-  for (let i = 0; i < n; i++) for (const [j, y] of [[0, 0], [1, 13]]) { const x = -210 + i * 21; lv.set(i * 2 + j, x, y, 0, 0, 1); lg.set(i * 2 + j, x, y, 0, 0, 1); }
+  const rs = realStage(scene, 'jamarat', ['TerrainJamarat']);
+  // منشأة الجمرات: طابقان من وحدات بطول 21 م (بطولها الحقيقي بين الجمرات عند توفر البيانات)
+  const PX = rs ? rs.J.pits.map(p => p[0]) : [-130, 0, 150];
+  const x0 = Math.floor((PX[0] - 110) / 21) * 21, n = Math.ceil((PX[2] + 110 - x0) / 21);
+  const lv = AS.instancedParts(GL.mashaer, 'JamaratLevel', n * 2), lg = AS.instancedParts(GL.mashaer, 'JamaratLevelGlow', n * 2, { shadows: false });
+  for (let i = 0; i < n; i++) for (const [j, y] of [[0, 0], [1, 13]]) { const x = x0 + i * 21; lv.set(i * 2 + j, x, y, 0, 0, 1); lg.set(i * 2 + j, x, y, 0, 0, 1); }
   lv.commit(); lg.commit(); scene.add(lv.group, lg.group);
   const sun2 = new THREE.HemisphereLight(0xffffff, 0x9a8a70, .6); scene.add(sun2);
-  const J = [['الجمرة الصغرى', -130], ['الجمرة الوسطى', 0], ['جمرة العقبة (الكبرى)', 150]];
+  const J = [['الجمرة الصغرى', PX[0]], ['الجمرة الوسطى', PX[1]], ['جمرة العقبة (الكبرى)', PX[2]]];
   const pits = J.map(([nm, x]) => {
     scene.add(AS.place(GL.mashaer, 'JamrahWall', x, .6, 0, 0));
     const l = label(nm, { size: 2.2 }); l.position.set(x, 10.5, 0); scene.add(l);
     return V3(x, 0, 0);
   });
   const C = crowd(scene, 900, { mixed: true });
-  const ppl = Array.from({ length: 900 }, () => ({ x: -200 + Math.random() * 400, z: (Math.random() < .5 ? -1 : 1) * (7 + Math.random() * 24), v: 1 + Math.random() }));
-  const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > 210) p.x = -210; C.set(i, p.x, .6, p.z, -Math.PI / 2); }); C.commit(); };
+  const xa = x0 + 10, xb = x0 + n * 21 - 10;
+  const ppl = Array.from({ length: 900 }, () => ({ x: xa + Math.random() * (xb - xa), z: (Math.random() < .5 ? -1 : 1) * (7 + Math.random() * 24), v: 1 + Math.random() }));
+  const upd = (dt) => { ppl.forEach((p, i) => { p.x += p.v * dt; if (p.x > xb) p.x = xa; C.set(i, p.x, .6, p.z, -Math.PI / 2); }); C.commit(); };
   return { pits, upd };
 }
 
@@ -967,6 +1069,7 @@ export async function mount(view, ctx) {
     <div class="xp-body" id="xpBody"></div>
     <nav class="xp-bar" id="xpBar" aria-label="أقسام الاستكشاف"></nav>
   </div>
+  <p class="sim-credit">مكة والمشاعر من بيانات حقيقية: المباني والطرق والأبواب © مساهمو OpenStreetMap (ODbL) · صور الأرض Sentinel-2 cloudless 2024 من EOX (CC BY-NC-SA 4.0، بيانات Copernicus المعدّلة) · الارتفاعات Terrain Tiles (Mapzen/AWS). المواقع تعليمية تقريبية.</p>
   <!-- لوحة الشرح والتحكم أسفل المشهد حتى لا تحجب المحاكاة -->
   <div class="sim-panel" id="simPanel">
     <div class="sim-ctrl" id="simModes">
@@ -1187,7 +1290,7 @@ export async function mount(view, ctx) {
     const me = makePerson({ ihram: true }); const ps = poser(me);
     let mode = 'pose', phase = 0;
     const stageBuild = {
-      map: () => { map = buildMashaer(eng.scene); }, mapNight: () => { map = buildMashaer(eng.scene, { night: true }); },
+      map: () => { map = MREAL() ? buildMashaerReal(eng.scene) : buildMashaer(eng.scene); }, mapNight: () => { map = MREAL() ? buildMashaerReal(eng.scene, { night: true }) : buildMashaer(eng.scene, { night: true }); },
       mina: () => { const m = buildMina(eng.scene); eng.updaters.add(m.upd); },
       arafat: () => buildArafat(eng.scene), arafatDusk: () => buildArafat(eng.scene, { dusk: true }),
       muzdalifah: () => buildMuzdalifah(eng.scene),
@@ -1205,13 +1308,16 @@ export async function mount(view, ctx) {
       eng.fp.ground = big ? (x, z) => map.H(x, z) : () => 0; eng.fp.bounds = big ? 1400 : 380; eng.fp.center = big ? V3(700, 0, 60) : V3(0, 0, 0); eng.fp.speed = big ? 60 : 4; eng.fp.eye = big ? 3 : 1.65;
     };
     const place = (p, r) => { me.root.position.copy(p); me.root.rotation.y = r; };
+    // المواقع بالاسم (تُحسب من المسار الحقيقي) أو بالأرقام في الخريطة التقريبية
+    const UF = { haram: 0, jamarat: .25, mina: .42, muzdalifah: .63, arafat: 1 }, CF = { mina: [590, 10, 120, 50], arafat: [1430, 120, 180, 120], muzdalifah: [900, 80, 100, 60], jamarat: [430, -26, 70, 25] };
+    const U = (v) => typeof v === 'string' ? (map?.u?.[v] ?? UF[v]) : v;
     const mapTravel = (t, d, from, to, night, crowdAt, dur = 14, say) => ({
       t, d, dur, say, stage: night ? 'mapNight' : 'map',
-      cam: () => [V3(lerp(from, to, .5) * 1450 / 1 - 200, 520, 600), V3(lerp(from, to, .5) * 1450, 0, 60)],
+      cam: () => { const p = map.curve.getPointAt(lerp(U(from), U(to), .5)); return [V3(p.x - 200, 520, p.z + 560), V3(p.x, 0, p.z)]; },
       run: () => {
-        mode = 'pose'; if (crowdAt) map.placeCrowd(...crowdAt);
+        mode = 'pose'; if (crowdAt) map.placeCrowd(...(typeof crowdAt === 'string' ? (map.crowdAt?.[crowdAt] || CF[crowdAt]) : crowdAt));
         return (tt, k) => {
-          const u = lerp(from, to, ease(k)), p = map.curve.getPointAt(u);
+          const u = lerp(U(from), U(to), ease(k)), p = map.curve.getPointAt(u);
           map.beacon.position.set(p.x, map.H(p.x, p.z) + 10, p.z);
           eng.follow = () => { eng.orbit.target.lerp(map.beacon.position, .06); eng.camera.position.lerp(V3(p.x - 160, 260, p.z + 300), .03); };
         };
@@ -1252,15 +1358,15 @@ export async function mount(view, ctx) {
     });
     const um = { tawaf: null };
     steps = [
-      mapTravel('نظرة عامة على المشاعر المقدسة', 'تبدأ رحلة الحج من مكة إلى منى ثم عرفات فمزدلفة ثم العودة إلى منى ومكة. المسافة من المسجد الحرام إلى عرفات نحو 20 كم.', 0, 1, false, [590, 10, 120, 50], 16),
+      mapTravel('نظرة عامة على المشاعر المقدسة', 'تبدأ رحلة الحج من مكة إلى منى ثم عرفات فمزدلفة ثم العودة إلى منى ومكة. المسافة من المسجد الحرام إلى عرفات نحو 20 كم.', 'haram', 'arafat', false, 'mina', 16),
       still('يوم التروية: الإحرام بالحج', 'في الثامن من ذي الحجة يحرم المتمتع بالحج من مكانه ضحى ويلبّي.', 'haram', () => [V3(30, 6, -30), V3(0, 4, 0)], 'لَبَّيْكَ اللَّهُمَّ حَجًّا', P.dua, { pos: V3(22, 0, -18), rot: Math.atan2(22, 18) }, 8),
-      mapTravel('التوجّه إلى منى', 'يتوجه الحجاج إلى منى فيصلون بها الظهر والعصر والمغرب والعشاء والفجر قصراً بلا جمع.', 0, .42, false, [590, 10, 120, 50], 12, 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ'),
+      mapTravel('التوجّه إلى منى', 'يتوجه الحجاج إلى منى فيصلون بها الظهر والعصر والمغرب والعشاء والفجر قصراً بلا جمع.', 'haram', 'mina', false, 'mina', 12, 'لَبَّيْكَ اللَّهُمَّ لَبَّيْكَ'),
       still('المبيت بمنى', 'يبيت الحجاج ليلة التاسع في منى مع الإكثار من التلبية والذكر.', 'mina', () => [V3(30, 30, 80), V3(0, 3, 0)], 'لَبَّيْكَ لَا شَرِيكَ لَكَ لَبَّيْكَ', P.stand, { pos: V3(0, 0, 0), rot: 0 }, 9),
-      mapTravel('يوم عرفة: المسير إلى عرفات', 'بعد طلوع شمس التاسع يسير الحجاج إلى عرفة؛ والوقوف بها ركن الحج الأعظم: «الحج عرفة».', .42, 1, false, [1430, 120, 180, 120], 12),
+      mapTravel('يوم عرفة: المسير إلى عرفات', 'بعد طلوع شمس التاسع يسير الحجاج إلى عرفة؛ والوقوف بها ركن الحج الأعظم: «الحج عرفة».', 'mina', 'arafat', false, 'arafat', 12),
       still('الوقوف بعرفة', 'يصلي الظهر والعصر جمعاً وقصراً، ثم يتفرغ للذكر والدعاء مستقبلاً القبلة رافعاً يديه حتى غروب الشمس.', 'arafat', () => [V3(-60, 40, 160), V3(30, 20, -40)], 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ', P.dua, { pos: V3(-10, 0, 40), rot: 0 }, 14),
-      mapTravel('النفرة إلى مزدلفة بعد الغروب', 'يدفع الحجاج بعد غروب الشمس إلى مزدلفة بسكينة ووقار.', 1, .63, true, [900, 80, 100, 60], 12),
+      mapTravel('النفرة إلى مزدلفة بعد الغروب', 'يدفع الحجاج بعد غروب الشمس إلى مزدلفة بسكينة ووقار.', 'arafat', 'muzdalifah', true, 'muzdalifah', 12),
       still('المبيت بمزدلفة', 'يصلي المغرب والعشاء جمعاً، ويبيت حتى الفجر، ثم يقف عند المشعر الحرام يدعو حتى الإسفار. ويلتقط الحصى من أي مكان.', 'muzdalifah', () => [V3(12, 4, 18), V3(0, .6, 0)], 'اللَّهُمَّ إِنِّي أَسْأَلُكَ…', P.sit, { pos: V3(0, -.2, 0), rot: 0 }, 11),
-      mapTravel('الدفع إلى منى يوم النحر', 'يدفع قبل طلوع الشمس إلى منى لرمي جمرة العقبة.', .63, .25, false, [430, -26, 70, 25], 10),
+      mapTravel('الدفع إلى منى يوم النحر', 'يدفع قبل طلوع الشمس إلى منى لرمي جمرة العقبة.', 'muzdalifah', 'jamarat', false, 'jamarat', 10),
       stoning('رمي جمرة العقبة يوم النحر', 'يرمي جمرة العقبة وحدها بسبع حصيات متعاقبات، يكبّر مع كل حصاة، ويقطع التلبية مع أول حصاة.', 'aqaba'),
       still('الهدي والحلق — التحلل الأول', 'يذبح هديه (أو يوكّل)، ثم يحلق رأسه أو يقصّر؛ فيحلّ له كل شيء إلا النساء.', 'mina', () => [V3(8, 4, 12), V3(0, 1.2, 0)], 'بِسْمِ اللَّهِ وَاللَّهُ أَكْبَرُ', P.dua, { pos: V3(0, 0, 0), rot: 0 }, 9),
       { ...still('طواف الإفاضة والسعي', 'ينزل إلى مكة فيطوف طواف الإفاضة (ركن)، ويسعى المتمتع بين الصفا والمروة؛ فيتحلل التحلل الثاني.', 'haram', () => [V3(0, 70, 55), V3(0, 0, 0)], null, null, null, 18), run: (cap) => {
@@ -1340,7 +1446,7 @@ export async function mount(view, ctx) {
   eng.clear = () => { origClear(); eng.updaters.add(tickSteps); };
 
   // ----- تحميل المجسمات المنفصلة قبل بناء المشهد -----
-  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba', 'haram_env', 'masa', 'makkah'], hajj: ['person', 'kaaba', 'haram_env', 'masa', 'mashaer', 'makkah'], explore: ['person', 'kaaba', 'haram_env', 'masa', 'makkah'] };
+  const NEED = { salah: ['person', 'mosque'], umrah: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city'], hajj: ['person', 'kaaba', 'haram_env', 'masa', 'mashaer', 'makkah', 'makkah_city', 'mashaer_real'], explore: ['person', 'kaaba', 'haram_env', 'masa', 'makkah', 'makkah_city'] };
   let xp = null;   // وضع «استكشف مكة» النشط
   let simple = false, loadTok = 0;
   async function ensureModels(name) {
@@ -1351,6 +1457,8 @@ export async function mount(view, ctx) {
     try {
       const got = await AS.loadAll(need.map(k => k + '.glb'), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
       need.forEach(k => { GL[k] = got[k + '.glb']; });
+      if (GL.makkah_city && !GL.makkahReal) GL.makkahReal = await fetch(`assets/data/makkah_real.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (GL.mashaer_real && !GL.mashaerReal) GL.mashaerReal = await fetch(`assets/data/mashaer_real.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
       ov.hidden = true;
       return true;
     } catch (e) {

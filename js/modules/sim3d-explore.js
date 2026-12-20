@@ -76,7 +76,99 @@ const QUBAIS = { x: 265, z: 40 };
 const EXP = { r0: 150.4, r1: 250, a0: 100, a1: 170, h: 28 };
 const RING1 = 288, RING2 = 560;
 
+// ---------------------------------------------------------------------
+//  مدينة مكة الحقيقية: تضاريس وصورة قمر صناعي ومبانٍ من OpenStreetMap (makkah_city.glb + makkah_real.json)
+// ---------------------------------------------------------------------
+const AR_NUM_RE = /(\d+)/;
+const sideOf = (x, z, phi) => {   // الجهة الحقيقية من الكعبة
+  const b = ((Math.atan2(x, -z) - phi) / D + 360) % 360;
+  return ['الشمال', 'الشمال الشرقي', 'الشرق', 'الجنوب الشرقي', 'الجنوب', 'الجنوب الغربي', 'الغرب', 'الشمال الغربي'][Math.round(b / 45) % 8];
+};
+export function realGates(real) {
+  const seen = new Set(), out = [];
+  for (const g of real.gates || []) {
+    const raw = g.name || g.en || '';
+    const m = (g.ref || '').match(AR_NUM_RE) || raw.match(AR_NUM_RE) || (g.en || '').match(AR_NUM_RE);
+    const n = m ? +m[1] : null;
+    const name = raw.replace(/[-–(）)(]*\s*\d+\s*\)?/g, '').replace(/ی/g, 'ي').replace(/ھ/g, 'ه').replace(/\s+/g, ' ').trim() || 'باب';
+    const key = name + n; if (seen.has(key)) continue; seen.add(key);
+    const side = sideOf(g.x, g.z, real.phi);
+    out.push({ n: n ?? out.length + 900, num: n, name, side, x: g.x, z: g.z, dx: g.dx, dz: g.dz,
+      text: `من أبواب المسجد الحرام الرئيسية في جهة ${side}${/عبد ?العزيز/.test(name) ? '، ويقابل أبراج البيت وبرج الساعة' : /عبد ?الله/.test(name) ? '، وهو مدخل التوسعة السعودية الثالثة' : /المروة/.test(name) ? '، قرب نهاية المسعى عند المروة' : ''}. الموقع والرقم من بيانات OpenStreetMap.` });
+  }
+  return out.sort((a, b) => (a.num ?? 999) - (b.num ?? 999));
+}
+function buildRealCity(scene, K) {
+  const { GL, AS, label, arcadeTex, arNum, real, MASA: MS } = K;
+  const out = { real: true, gates: [], towers: [] };
+  if (scene.fog) { scene.fog.near = 650; scene.fog.far = 7800; scene.fog.color.set(0xe8d8bc); }
+  scene.userData.far = 14000;
+  const city = AS.instance(GL.makkah_city);
+  const facades = new Set(), glows = new Set(), grounds = new Set();
+  city.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = false; o.receiveShadow = /^Terrain|HaramFloor/.test(o.name);
+    const m = o.material;
+    if (/^Facade/.test(m.name)) facades.add(m);
+    if (/HaramArcade/.test(m.name)) glows.add(m);
+    if (/GroundCity/.test(m.name)) grounds.add(m);
+    if (/^Terrain/.test(o.name)) { o.frustumCulled = false; m.roughness = 1; }
+  });
+  scene.add(city);
+  // الحزام العلوي لصحن المطاف وأدوار المسعى العليا (بارتفاعها الحقيقي نحو 30 م)
+  const band = arcadeTex('#e9e0cd', '#7f705a'); band.repeat.set(9, 1);
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(76.25, 76.25, 7.6, 128, 1, true), new THREE.MeshStandardMaterial({ map: band, roughness: .8, side: THREE.BackSide }));
+  inner.position.y = 19.8; scene.add(inner);
+  const mLen = MS.SAFA - MS.MARWA + 14, mz = (MS.SAFA + MS.MARWA) / 2 - 3;
+  const mt = arcadeTex('#ece4d2', '#857660'); mt.repeat.set(mLen / 22, 1.4);
+  const roofM = new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: .5 });
+  const masaUp = new THREE.Mesh(new THREE.BoxGeometry(28, 20.8, mLen), [new THREE.MeshStandardMaterial({ map: mt, roughness: .8 }), new THREE.MeshStandardMaterial({ map: mt, roughness: .8 }), roofM, roofM, roofM, roofM]);
+  masaUp.position.set(MS.MX, 9.2 + 10.4, mz); scene.add(masaUp);
+  // أبراج البيت وبرج الساعة في موضعها الحقيقي جنوب المسجد
+  if (real.abraj) {
+    const ab = real.abraj, [x0, z0, x1, z1] = ab.bounds, cx = ab.x, cz = ab.z;
+    const toK = Math.atan2(-cx, -cz), d = Math.hypot(cx, cz);
+    const sc = Math.min((x1 - x0) / 300, (z1 - z0) / 160) * .95;
+    const by = ab.base || 0;
+    scene.add(AS.place(GL.makkah, 'AbrajAlBait', cx, by, cz, toK, Math.max(.5, Math.min(1.1, sc)), { shadows: false }));
+    // برج الساعة على محور باب الملك عبدالعزيز (يقابله مباشرة)
+    const kg = (real.gates || []).find(g => /عبد ?العزيز/.test(g.name));
+    let tx = cx - cx / d * (z1 - z0) * .2, tz = cz - cz / d * (z1 - z0) * .2;
+    if (kg) { const l = Math.hypot(kg.x, kg.z), r_ = d - (z1 - z0) * .22; tx = kg.x / l * r_; tz = kg.z / l * r_; }
+    scene.add(AS.place(GL.haram_env, 'ClockTower', tx, by, tz, Math.atan2(-tx, -tz), 1.5, { shadows: false }));
+    out.abraj = { x: cx, z: cz };
+  }
+  // الأبواب الرئيسية من بيانات OSM
+  const gates = realGates(real);
+  for (const g of gates) {
+    const rot = Math.atan2(g.dx, g.dz);
+    scene.add(AS.place(GL.makkah, 'GatePortal', g.x + g.dx * .6, 0, g.z + g.dz * .6, rot, 1, { shadows: false }));
+    const lb = label(g.num ? `باب ${arNum(g.num)}` : g.name, { size: 1.7 }); lb.position.set(g.x + g.dx * 2, 25.5, g.z + g.dz * 2); scene.add(lb);
+    out.gates.push(g);
+  }
+  // المآذن: من OSM إن وُجدت، وإلا زوج عند كل باب رئيسي ومئذنة عند الصفا وأخرى عند المروة
+  let mins = (real.minarets || []).map(([x, z]) => [x, z, 1]);
+  if (!mins.length) {
+    for (const g of gates) {
+      if (!/عبد ?العزيز|فهد|العمرة|الفتح|عبد ?الله/.test(g.name)) continue;
+      const tx = -g.dz, tz = g.dx, big = /عبد ?الله/.test(g.name) ? 1.4 : 1;
+      for (const s of [-1, 1]) mins.push([g.x + tx * s * 17 - g.dx * 5, g.z + tz * s * 17 - g.dz * 5, big]);
+    }
+    mins.push([MS.MX + 17, MS.SAFA + 6, 1], [MS.MX + 17, MS.MARWA - 8, 1]);
+  }
+  mins.forEach(([x, z, k]) => scene.add(AS.place(GL.haram_env, 'Minaret', x, 0, z, 0, k, { shadows: false })));
+  out.minarets = mins;
+  out.setNight = (on) => {
+    facades.forEach(m => { m.emissiveIntensity = on ? 1.35 : 0; });
+    glows.forEach(m => { m.emissiveIntensity = on ? 1.1 : 0; });
+    grounds.forEach(m => { m.emissive?.setRGB(1, .72, .38); m.emissiveIntensity = on ? .55 : 0; });
+  };
+  out.setNight(false);
+  return out;
+}
+
 export function buildCity(scene, K) {
+  if (K.real && K.GL.makkah_city) return buildRealCity(scene, K);
   const { GL, AS, label, canvasTex, arcadeTex, arNum } = K;
   const G = GL.makkah;
   const out = { towers: [], gates: [] };
@@ -133,7 +225,7 @@ export function buildCity(scene, K) {
     const p = gatePlace(g), rot = Math.atan2(p.dx, p.dz);
     scene.add(AS.place(G, 'GatePortal', p.x, 0, p.z, rot, 1, { shadows: false }));
     const lb = label(`باب ${arNum(g.n)}`, { size: 1.7 }); lb.position.set(p.x + p.dx * 1.5, 24.5, p.z + p.dz * 1.5); scene.add(lb);
-    out.gates.push({ ...g, ...p });
+    out.gates.push({ ...g, ...p, num: g.n });
   }
   // أبراج البيت حول برج الساعة
   scene.add(AS.place(G, 'AbrajAlBait', ABRAJ.x, 0, ABRAJ.z, 0, .65, { shadows: false }));
@@ -207,32 +299,50 @@ export function mountExplore(k) {
   const env = buildHaram(eng.scene, { crowdN: 900 });
   eng.updaters.add(env.upd);
   const H = env.P, city = env.city;
+  const real = city?.real ? GL.makkahReal : null;
+  const MASA = { MX: H.MX, SAFA: H.SAFA, MARWA: H.MARWA, G1: H.G1, G2: H.G2 };
+  const partC = (p) => { let x = 0, z = 0; p.outer.forEach(q => { x += q[0]; z += q[1]; }); return [x / p.outer.length, z / p.outer.length]; };
+  const north = real ? real.haram.map(partC).sort((a, b) => a[1] - b[1])[0] : null;
+  const pal = real?.marks?.['Al Safa Royal Palace'];
+  const EXTRA = {
+    safa: V3(MASA.MX, 0, MASA.SAFA + 4), marwa: V3(MASA.MX, 0, MASA.MARWA - 4), green: V3(MASA.MX, 0, (MASA.G1 + MASA.G2) / 2),
+    masaMid: V3(MASA.MX, 0, (MASA.SAFA + MASA.MARWA) / 2), carts: V3(MASA.MX, 0, MASA.SAFA * .6 + MASA.MARWA * .4),
+    clock: city?.abraj ? V3(city.abraj.x, 0, city.abraj.z) : V3(-40, 0, 330),
+    omar: real?.omar ? V3(real.omar[0], 0, real.omar[1]) : V3(-300, 0, 120),
+    qubais: pal ? V3(pal[0] + 40, 0, pal[1]) : V3(250, 0, 40),
+    expansion: north ? V3(north[0], 0, north[1]) : V3(-110, 0, -175),
+  };
+  const STREETS_ = real?.streets?.length ? real.streets.slice(0, 10).map((st, i) => ({ id: 's' + i, name: st.name, pts: st.pts, text: (STREETS.find(o => st.name.includes(o.name.replace(/^(شارع|طريق) /, '')))?.text) || `من الطرق الرئيسية قرب المسجد الحرام، بطول نحو ${arNum(Math.round(st.len / 50) * 50)} متر في نطاق المشهد.` })) : STREETS;
   eng.fp.ground = () => 0; eng.fp.bounds = 700; eng.fp.center = V3(0, 0, 0); eng.fp.speed = 4; eng.fp.eye = 1.65;
   eng.orbit.maxDistance = 2600; eng.orbit.minDistance = 4;
-  const HOME = { cam: V3(330, 420, 560), target: V3(0, 0, -20) };
+  const HOME = real ? { cam: V3(520, 560, 900), target: V3(-40, 0, -60) } : { cam: V3(330, 420, 560), target: V3(0, 0, -20) };
   eng.camera.position.copy(HOME.cam); eng.orbit.target.copy(HOME.target);
   setMode('orbit');
   const timers = new Set();
   const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); fn(); }, ms); timers.add(id); return id; };
 
   // ---------- المواضع ----------
-  const gateById = Object.fromEntries((city?.gates || GATES.map(g => ({ ...g, ...gatePlace(g) }))).map(g => [g.n, g]));
+  const gateById = Object.fromEntries((city?.gates || GATES.map(g => ({ ...g, ...gatePlace(g), num: g.n }))).map(g => [g.n, g]));
   const byId = Object.fromEntries(PLACES.map(p => [p.id, p]));
+  const farOf = (p) => real?.far?.[p.id] || p.far;
   const pointOf = (p) => {
-    if (p.far) { const [dx, dz] = dirXZ(p.far[0]); return V3(dx * 1350, 230, dz * 1350); }
-    const a = p.at, v = typeof a === 'string' ? H[a] : V3(a[0], 0, a[1]);
+    if (p.far) { const [dx, dz] = dirXZ(farOf(p)[0]); return V3(dx * 1350, 230, dz * 1350); }
+    const a = p.at, v = typeof a === 'string' ? (H[a] || EXTRA[a]) : V3(a[0], 0, a[1]);
     return V3(v.x, p.y ?? 1, v.z);
   };
   const viewOf = (p) => {
     const t = pointOf(p);
-    if (p.far) { const [dx, dz] = dirXZ(p.far[0]); return { target: t.clone().setY(120), cam: V3(-dx * 260, 190, -dz * 260) }; }
+    if (p.far) { const [dx, dz] = dirXZ(farOf(p)[0]); return { target: t.clone().setY(120), cam: V3(-dx * 260, 190, -dz * 260) }; }
     const v = p.view || { d: 30, h: 14 };
     if (Array.isArray(v)) return { target: t, cam: t.clone().add(V3(...v)) };
     let dx = t.x, dz = t.z; const l = Math.hypot(dx, dz); if (l < 1) { dx = .55; dz = .83; } else { dx /= l; dz /= l; }
     return { target: t, cam: V3(t.x + dx * v.d - dz * (v.side || 0), t.y + v.h, t.z + dz * v.d + dx * (v.side || 0)) };
   };
   const gateView = (g) => ({ target: V3(g.x, 9, g.z), cam: V3(g.x + g.dx * 55 - g.dz * 18, 22, g.z + g.dz * 55 + g.dx * 18) });
-  const streetView = (s) => { const [dx, dz] = dirXZ(s.ang); return { target: V3(dx * 520, 0, dz * 520), cam: V3(dx * 220 - dz * 160, 230, dz * 220 + dx * 160) }; };
+  const streetView = (s) => {
+    if (s.pts) { const m = s.pts[Math.floor(s.pts.length / 2)], a = s.pts[0], b = s.pts[s.pts.length - 1]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; return { target: V3(m[0], 0, m[1]), cam: V3(m[0] + nx * 260, 220, m[1] + nz * 260) }; }
+    const [dx, dz] = dirXZ(s.ang); return { target: V3(dx * 520, 0, dz * 520), cam: V3(dx * 220 - dz * 160, 230, dz * 220 + dx * 160) }; };
+  const gateTitle = (g) => g.num != null ? `باب ${arNum(g.num)} — ${g.name}` : g.name;
 
   // ---------- العلامات في المشهد ----------
   const pinTexCache = new Map();
@@ -270,7 +380,7 @@ export function mountExplore(k) {
   const placesIn = (c) => PLACES.filter(p => p.cats.includes(c));
   function rebuildPins() {
     pins.clear();
-    if (cat === 'gates') (city?.gates || []).forEach(g => makePin(arNum(g.n), V3(g.x, 22, g.z), { kind: 'gate', id: g.n }, true));
+    if (cat === 'gates') (city?.gates || []).forEach(g => makePin(g.num != null ? arNum(g.num) : 'ب', V3(g.x, 22, g.z), { kind: 'gate', id: g.n }, true));
     placesIn(cat).forEach((p, i) => makePin(arNum(i + 1), pointOf(p).add(V3(0, p.far ? 0 : 2.5, 0)), { kind: 'place', id: p.id }));
     if (meet()) { const m = meetPoint(); if (m) makePin('ل', m.clone().setY(m.y + 3), { kind: 'meet' }, true); }
   }
@@ -278,7 +388,7 @@ export function mountExplore(k) {
   // ---------- نقطة اللقاء ----------
   const meet = () => store.get('xpMeet', null);
   const meetPoint = () => { const m = meet(); if (!m) return null; if (m.target) return V3(...m.target); const g = gateById[m.gate]; return g ? V3(g.x, 1, g.z) : null; };
-  const meetText = (m) => { const g = gateById[m.gate]; const where = g ? `باب ${arNum(g.n)} (${g.name})` : (m.other || 'مكان محدد'); return `نقطة اللقاء في المسجد الحرام: ${where}${m.floor ? '، ' + m.floor : ''}${m.time ? '، الساعة ' + m.time : ''}${m.note ? '. ' + m.note : ''}`; };
+  const meetText = (m) => { const g = gateById[m.gate]; const where = g ? gateTitle(g) : (m.other || 'مكان محدد'); return `نقطة اللقاء في المسجد الحرام: ${where}${m.floor ? '، ' + m.floor : ''}${m.time ? '، الساعة ' + m.time : ''}${m.note ? '. ' + m.note : ''}`; };
 
   // ---------- الكاميرا ----------
   let tour = null, trainer = null;
@@ -320,11 +430,11 @@ export function mountExplore(k) {
       if (i >= 0) acts += `<span class="xp-nav"><button class="btn sm icon" data-act="step" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="السابق">${ICON.prev}</button><small>${arNum(i + 1)} من ${arNum(list.length)}</small><button class="btn sm icon" data-act="step" data-d="1" ${i === list.length - 1 ? 'disabled' : ''} aria-label="التالي">${ICON.next}</button></span>`;
     } else if (sel.kind === 'gate') {
       const g = gateById[sel.id];
-      h = `<span class="xp-kicker">${esc(g.side)}</span><h3>باب ${arNum(g.n)} — ${esc(g.name)}</h3><p class="xp-text">${esc(g.text)} الموقع في المشهد تقريبي.</p>`;
+      h = `<span class="xp-kicker">${esc(g.side)}</span><h3>${esc(gateTitle(g))}</h3><p class="xp-text">${esc(g.text)}${real ? '' : ' الموقع في المشهد تقريبي.'}</p>`;
       acts = `<button class="btn sm" data-act="meetgate" data-n="${g.n}">${ICON.flag}<span>اجعله نقطة اللقاء</span></button>`;
     } else if (sel.kind === 'street') {
-      const s = STREETS.find(x => x.id === sel.id);
-      h = `<span class="xp-kicker">الشوارع (موقع تقريبي)</span><h3>${esc(s.name)}</h3><p class="xp-text">${esc(s.text)}</p>`;
+      const s = STREETS_.find(x => x.id === sel.id);
+      h = `<span class="xp-kicker">${real ? 'الشوارع — من OpenStreetMap' : 'الشوارع (موقع تقريبي)'}</span><h3>${esc(s.name)}</h3><p class="xp-text">${esc(s.text)}</p>`;
     }
     return `<div class="xp-card">${h}<div class="xp-acts">${acts}<button class="btn sm ghost" data-act="close">${ICON.x}<span>إغلاق</span></button></div></div>`;
   }
@@ -333,8 +443,8 @@ export function mountExplore(k) {
     stopSpeak(); sel = { kind, id };
     let v, pos, name, size = 1;
     if (kind === 'place') { const p = byId[id]; v = viewOf(p); pos = p.far ? null : pointOf(p); name = p.name; size = p.id === 'kaaba' ? 4 : p.id === 'clock' ? 30 : p.id === 'omar' || p.id === 'expansion' ? 25 : p.id === 'qubais' ? 20 : p.id === 'mataf' ? 10 : 1; if (!p.cats.includes(cat)) { cat = p.cats[0]; store.set('xpCat', cat); rebuildPins(); } }
-    if (kind === 'gate') { const g = gateById[id]; v = gateView(g); pos = V3(g.x, 1, g.z); name = `باب ${arNum(g.n)}`; size = 3; }
-    if (kind === 'street') { const s = STREETS.find(x => x.id === id); v = streetView(s); pos = v.target; name = s.name; size = 8; }
+    if (kind === 'gate') { const g = gateById[id]; v = gateView(g); pos = V3(g.x, 1, g.z); name = g.num != null ? `باب ${arNum(g.num)}` : g.name; size = 3; }
+    if (kind === 'street') { const s = STREETS_.find(x => x.id === id); v = streetView(s); pos = v.target; name = s.name; size = 8; }
     if (flyIt && v) fly(v);
     highlight(pos, size); showLabel(name, pos ? pos.clone().setY((pos.y || 1) + 3) : v?.target);
     if (tab !== 'places') setTab('places', false); else render();
@@ -356,14 +466,43 @@ export function mountExplore(k) {
     const chips = `<div class="xp-chips" role="tablist">${CATS.map(c => `<button data-cat="${c.id}" class="${c.id === cat ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div>`;
     const list = placesIn(cat);
     const items = list.map((p, i) => `<button class="xp-item ${sel?.kind === 'place' && sel.id === p.id ? 'on' : ''}" data-place="${p.id}"><b class="xp-num">${arNum(i + 1)}</b><span><strong>${esc(p.name)}</strong><small>${esc(p.short)}</small></span></button>`).join('');
-    const gates = cat === 'gates' ? (city?.gates || []).map(g => `<button class="xp-item ${sel?.kind === 'gate' && sel.id === g.n ? 'on' : ''}" data-gate="${g.n}"><b class="xp-num gold">${arNum(g.n)}</b><span><strong>${esc(g.name)}</strong><small>${esc(g.side)}</small></span></button>`).join('') : '';
-    const streets = cat === 'city' ? STREETS.map(s => `<button class="xp-item ${sel?.kind === 'street' && sel.id === s.id ? 'on' : ''}" data-street="${s.id}"><b class="xp-num">${ICON.street}</b><span><strong>${esc(s.name)}</strong><small>${esc(s.text)}</small></span></button>`).join('') : '';
-    return `${chips}${cardHTML()}<div class="xp-list">${gates}${items}${streets}</div><p class="xp-foot">${arNum(list.length + (cat === 'gates' ? GATES.length : 0) + (cat === 'city' ? STREETS.length : 0))} محطة في هذا التصنيف · المواقع تمثيلية تقريبية</p>`;
+    const gates = cat === 'gates' ? (city?.gates || []).map(g => `<button class="xp-item ${sel?.kind === 'gate' && sel.id === g.n ? 'on' : ''}" data-gate="${g.n}"><b class="xp-num gold">${g.num != null ? arNum(g.num) : ICON.gate}</b><span><strong>${esc(g.name)}</strong><small>${esc(g.side)}</small></span></button>`).join('') : '';
+    const streets = cat === 'city' ? STREETS_.map(s => `<button class="xp-item ${sel?.kind === 'street' && sel.id === s.id ? 'on' : ''}" data-street="${s.id}"><b class="xp-num">${ICON.street}</b><span><strong>${esc(s.name)}</strong><small>${esc(s.text)}</small></span></button>`).join('') : '';
+    return `${chips}${cardHTML()}<div class="xp-list">${gates}${items}${streets}</div><p class="xp-foot">${arNum(list.length + (cat === 'gates' ? (city?.gates || []).length : 0) + (cat === 'city' ? STREETS_.length : 0))} محطة في هذا التصنيف · المواقع تمثيلية تقريبية</p>`;
   }
 
   // ---------- الخريطة العلوية ----------
   let mapZoom = store.get('xpZoom', 'haram');
+  function realMapHTML() {
+    const big = mapZoom !== 'haram', vb = big ? '-1600 -1600 3200 3200' : '-520 -700 860 1120', sw = big ? 6 : 2.2;
+    const poly = (p) => p.map(q => q[0].toFixed(0) + ' ' + q[1].toFixed(0)).join(' ');
+    const hp = real.haram.map(p => `<path class="m-haram" d="M${poly(p.outer)}Z${p.holes.map(h => 'M' + poly(h) + 'Z').join('')}" fill-rule="evenodd"/>`).join('');
+    const bld = real.bld.map(p => `<polygon class="m-tower" points="${poly(p)}"/>`).join('');
+    const rd = STREETS_.filter(x => x.pts).map(x => `<polyline class="m-road" points="${poly(x.pts)}" stroke-width="${big ? 22 : 14}" fill="none" data-street="${x.id}"/>`).join('');
+    const st = H.stone, ya = H.yamani, mq = H.maqam;
+    const gates = (city?.gates || []).map(g => `<g class="m-gate" data-gate="${g.n}" transform="translate(${g.x.toFixed(1)} ${g.z.toFixed(1)}) scale(${sw})"><circle r="11"/><text dy="4">${g.num != null ? arNum(g.num) : 'ب'}</text></g>`).join('');
+    const placesM = PLACES.filter(p => !p.far).map(p => { const v = pointOf(p); return `<g class="m-pt ${sel?.kind === 'place' && sel.id === p.id ? 'on' : ''}" data-place="${p.id}" transform="translate(${v.x.toFixed(1)} ${v.z.toFixed(1)}) scale(${sw})"><circle r="5.5"/></g>`; }).join('');
+    const mp = meetPoint();
+    const meetM = mp ? `<g class="m-meet" transform="translate(${mp.x.toFixed(1)} ${mp.z.toFixed(1)}) scale(${sw})"><path d="M0 -16 L5 -5 L16 -4 L8 4 L10 15 L0 9 L-10 15 L-8 4 L-16 -4 L-5 -5Z"/></g>` : '';
+    const ab = real.abraj ? `<rect x="${real.abraj.bounds[0]}" y="${real.abraj.bounds[1]}" width="${real.abraj.bounds[2] - real.abraj.bounds[0]}" height="${real.abraj.bounds[3] - real.abraj.bounds[1]}" class="m-bld abraj" data-place="clock"/>` : '';
+    const [nx, ny] = big ? [1450, -1450] : [290, -640];
+    return `<div class="xp-maptools"><div class="seg"><button data-zoom="haram" class="${!big ? 'on' : ''}">المسجد الحرام</button><button data-zoom="city" class="${big ? 'on' : ''}">مكة</button></div><small>المخطط والمباني والشوارع من OpenStreetMap</small></div>
+    <div class="xp-map"><svg viewBox="${vb}" id="xpSvg" role="img" aria-label="خريطة المسجد الحرام وما حوله من البيانات الحقيقية">
+      <rect x="-2000" y="-2000" width="4000" height="4000" class="m-bg"/>
+      ${rd}${bld}${ab}${hp}
+      <circle r="64" class="m-mataf"/>
+      <rect x="${MASA.MX - 14}" y="${MASA.MARWA - 12}" width="28" height="${MASA.SAFA - MASA.MARWA + 22}" class="m-masa" data-place="green"/>
+      <rect x="${MASA.MX - 13}" y="${MASA.G2}" width="26" height="${MASA.G1 - MASA.G2}" class="m-green"/>
+      <rect x="-6" y="-5" width="12" height="10" class="m-kaaba" transform="rotate(${(45 + real.phi / D).toFixed(1)})" data-place="kaaba"/>
+      <circle cx="${st.x}" cy="${st.z}" r="2.4" class="m-stone"/><circle cx="${ya.x}" cy="${ya.z}" r="2" class="m-yam"/><circle cx="${mq.x}" cy="${mq.z}" r="2.2" class="m-maq"/>
+      ${placesM}${gates}${meetM}
+      <g id="xpCamMk" class="m-cam"><path d="M0 -14 L9 10 L0 5 L-9 10Z"/></g>
+      <g class="m-n" transform="translate(${nx} ${ny}) rotate(${(real.phi / D).toFixed(1)}) scale(${sw})"><circle r="16"/><path d="M0 -11 L5 4 L0 1 L-5 4Z"/><text y="-19">ش</text></g>
+    </svg></div>
+    <div class="xp-legend"><span><i class="lg-k"></i>الكعبة</span><span><i class="lg-g"></i>رقم الباب</span><span><i class="lg-m"></i>المسعى</span><span><i class="lg-c"></i>موقعك في المشهد</span>${mp ? '<span><i class="lg-meet"></i>نقطة اللقاء</span>' : ''}</div>`;
+  }
   function mapHTML() {
+    if (real) return realMapHTML();
     const vb = mapZoom === 'haram' ? '-300 -330 640 720' : '-1300 -1300 2600 2600';
     const sw = mapZoom === 'haram' ? 1.7 : 5.5;
     const roads = STREETS.map(s => { const [dx, dz] = dirXZ(s.ang); return `<line x1="${dx * RING1}" y1="${dz * RING1}" x2="${dx * 1700}" y2="${dz * 1700}" class="m-road" stroke-width="26"/>`; }).join('')
@@ -401,7 +540,7 @@ export function mountExplore(k) {
   const camMk = () => {
     const g = $('#xpCamMk'); if (!g) return;
     const c = eng.camera.position, d = V3(); eng.camera.getWorldDirection(d);
-    const sc = mapZoom === 'haram' ? 1.7 : 5.5;
+    const sc = real ? (mapZoom === 'haram' ? 2.2 : 6) : (mapZoom === 'haram' ? 1.7 : 5.5);
     g.setAttribute('transform', `translate(${c.x.toFixed(1)} ${c.z.toFixed(1)}) rotate(${(Math.atan2(d.x, -d.z) / D).toFixed(0)}) scale(${sc})`);
   };
   const camIv = setInterval(() => { if (tab === 'map') camMk(); }, 350);
@@ -564,7 +703,7 @@ export function mountExplore(k) {
   // ---------- الخدمات ونقطة اللقاء ----------
   function servicesHTML() {
     const m = meet();
-    const gOpts = (city?.gates || []).map(g => `<option value="${g.n}" ${m?.gate === g.n ? 'selected' : ''}>باب ${arNum(g.n)} — ${esc(g.name)}</option>`).join('');
+    const gOpts = (city?.gates || []).map(g => `<option value="${g.n}" ${m?.gate === g.n ? 'selected' : ''}>${esc(gateTitle(g))}</option>`).join('');
     const saved = m ? `<div class="xp-meet-card"><span class="xp-kicker">${ICON.flag} نقطة اللقاء المحفوظة</span><p>${esc(meetText(m))}</p>
       <div class="xp-acts"><button class="btn sm primary" data-act="meetSee">${ICON.eye}<span>اعرضها في المشهد</span></button><button class="btn sm" data-act="meetShare">${ICON.share}<span>مشاركة</span></button><button class="btn sm ghost" data-act="meetDel">${ICON.trash}<span>حذف</span></button></div></div>` : '';
     return `<section class="xp-meet"><h3>${ICON.flag}<span>نقطة اللقاء</span></h3><p class="xp-short">اتفق مع مرافقيك على مكان واضح تلتقون فيه إن افترقتم. تُحفظ في هذا الجهاز فقط ولا تُرسل إلى أي جهة.</p>${saved}
@@ -582,8 +721,8 @@ export function mountExplore(k) {
   // ---------- البحث ----------
   const INDEX = [
     ...PLACES.map(p => ({ type: 'معلم', label: p.name, sub: p.short, terms: norm([p.name, ...(p.alt || []), p.short].join(' ')), run: () => select('place', p.id) })),
-    ...(city?.gates || []).map(g => ({ type: 'باب', label: `باب ${arNum(g.n)} — ${g.name}`, sub: g.side, num: g.n, terms: norm(`باب ${g.n} ${g.name} ${g.side}`), run: () => { cat = 'gates'; store.set('xpCat', cat); rebuildPins(); select('gate', g.n); } })),
-    ...STREETS.map(s => ({ type: 'شارع', label: s.name, sub: s.text, terms: norm(s.name + ' ' + s.text), run: () => { cat = 'city'; store.set('xpCat', cat); rebuildPins(); select('street', s.id); } })),
+    ...(city?.gates || []).map(g => ({ type: 'باب', label: gateTitle(g), sub: g.side, num: g.num, terms: norm(`باب ${g.num ?? ''} ${g.name} ${g.side}`), run: () => { cat = 'gates'; store.set('xpCat', cat); rebuildPins(); select('gate', g.n); } })),
+    ...STREETS_.map(s => ({ type: 'شارع', label: s.name, sub: s.text, terms: norm(s.name + ' ' + s.text), run: () => { cat = 'city'; store.set('xpCat', cat); rebuildPins(); select('street', s.id); } })),
     ...SERVICES.map(s => ({ type: 'خدمة', label: s.name, sub: s.text, terms: norm(s.name + ' ' + s.text), run: () => setTab('services') })),
     ...UMRAH.map((s, i) => ({ type: 'دليل العمرة', label: `${arNum(i + 1)}. ${s.t}`, sub: s.d, terms: norm(s.t + ' ' + s.d), run: () => setTab('guide') })),
     { type: 'المشي', label: 'تدريب الطواف', sub: 'سبعة أشواط تفاعلية', terms: norm('تدريب الطواف اشواط'), run: () => { walkSub = 'tawaf'; setTab('walk'); } },
@@ -609,7 +748,7 @@ export function mountExplore(k) {
   // ---------- أحداث اللوحة ----------
   const umrahStep = (i) => k.openScene('umrah', i);
   body.addEventListener('click', async (e) => {
-    const t = e.target.closest('button, [data-place], [data-gate]'); if (!t) return;
+    const t = e.target.closest('button, [data-place], [data-gate], [data-street]'); if (!t) return;
     const d = t.dataset;
     if (t.closest('.xp-play')) { const pl = t.closest('.xp-player'); if (pl.classList.contains('on')) stopSpeak(); else if (!speak(pl.dataset.say, pl)) toast('لا يتوفر صوت عربي ذكوري في جهازك — الشرح مكتوب أسفل الزر.'); return; }
     if (d.cat) { cat = d.cat; store.set('xpCat', cat); sel = null; highlight(null); showLabel(null); rebuildPins(); render(); return; }
@@ -627,7 +766,7 @@ export function mountExplore(k) {
       case 'hajj': k.openScene('hajj', 0); break;
       case 'train': walkSub = d.t; store.set('xpWalk', walkSub); setTab('walk'); break;
       case 'see': { const s = UMRAH[+d.i]; if (s.gate) { cat = 'gates'; store.set('xpCat', cat); rebuildPins(); select('gate', s.gate); } else select('place', s.to); break; }
-      case 'meetgate': { const m = meet() || { floor: FLOORS[0] }; store.set('xpMeet', { ...m, gate: +d.n, target: null }); rebuildPins(); toast(`حُفظت نقطة اللقاء: <b>باب ${arNum(+d.n)}</b>`); break; }
+      case 'meetgate': { const m = meet() || { floor: FLOORS[0] }; store.set('xpMeet', { ...m, gate: +d.n, target: null }); rebuildPins(); toast(`حُفظت نقطة اللقاء: <b>${esc(gateTitle(gateById[+d.n]))}</b>`); break; }
       case 'tRun': { if (trainerState().done) trainer.t = 0; trainer.run = !trainer.run; trainer.lastLap = trainerState().lap; paintTrainer(); break; }
       case 'tReset': trainer.t = 0; trainer.run = false; trainer.lastLap = 1; paintTrainer(); if (trainer.watch) placeTrainee(); break;
       case 'tWatch': setWatch(!trainer.watch); break;
