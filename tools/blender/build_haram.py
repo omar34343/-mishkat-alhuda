@@ -16,7 +16,7 @@ import numpy as np
 import mapbox_earcut as earcut
 from shapely.geometry import Polygon
 
-from common import (TEX, apply_tf, export, extrude_polygon, join, lathe, link, mat, mesh_obj, noise2d,
+from common import (TEX, Image, ImageFilter, apply_tf, export, extrude_polygon, join, lathe, link, mat, mesh_obj, noise2d,
                     normal_from_height, pointed_arch_pts, prim, reset, save_img, smooth, tileable, uv_world)
 
 # حدود المطاف من OSM (إطار المشهد x شرق، z جنوب) بعد حذف نتوءين عند ممرّي المسعى
@@ -93,6 +93,28 @@ def textures():
         im[40:52, cx - 40:cx + 40] = [255, 232, 180]
     im[200:, :] = [120, 100, 76]
     T['interior'] = save_img('mtf_interior_c.jpg', im)
+    # زخارف محفورة: شبكة نجوم ثمانية (مربع النسيج = 3 م) للأفاريز والأشرطة
+    S3 = 512
+    y3, x3 = np.mgrid[0:S3, 0:S3].astype(np.float32)
+    cell = 128
+    u = (x3 % cell) - cell / 2; v = (y3 % cell) - cell / 2
+    r = np.hypot(u, v); a = np.arctan2(v, u)
+    star = r < (34 + 14 * np.cos(8 * a))                       # نجمة ثمانية
+    ring = (np.abs(r - 50) < 3)
+    u2 = ((x3 + cell / 2) % cell) - cell / 2; v2 = ((y3 + cell / 2) % cell) - cell / 2
+    cross = (np.abs(u2) + np.abs(v2)) < 20                     # معيّن بين النجوم
+    h = star * 1.0 + ring * .6 + cross * .8
+    hb = np.array(Image.fromarray((h * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.2)), np.float32) / 255
+    nb = noise2d(S3, S3, (8, 32, 128), (0.4, 0.35, 0.25), 79)
+    g = 150 + hb * 46 - nb * 16
+    T['oband'] = save_img('otto_band_c.jpg', tileable(np.stack([g + 4, g, g - 8], -1)))
+    T['oband_n'] = save_img('otto_band_n.jpg', normal_from_height(hb * 3.0 + nb * .3, 2.4))
+    g = 214 - hb * 10 - nb * 8
+    gold = hb > .55
+    col = np.stack([g + 4, g - 2, g - 14], -1)
+    col[gold] = col[gold] * .55 + np.array([200, 160, 80]) * .45
+    T['mband'] = save_img('mtf_band_c.jpg', tileable(col))
+    T['mband_n'] = save_img('mtf_band_n.jpg', normal_from_height(hb * 2.6 + nb * .2, 2.0))
     return T
 
 
@@ -283,7 +305,7 @@ def matafbldg_module(M, w):
         if fl: P.append(fl)
     # الكورنيش والشرفات العلوية
     P.append(box('cor1', M['mtfband'], -w / 2, w / 2, -0.4, 0.9, LV[3] - 0.1, LV[3] + 0.35))
-    P.append(box('frz', M['mtf'], -w / 2, w / 2, -0.1, 0.9, LV[3] + 0.35, TOP - 0.2))
+    P.append(box('frz', M['mtfband'], -w / 2, w / 2, -0.1, 0.9, LV[3] + 0.35, TOP - 0.2))
     P.append(box('cor2', M['mtfband'], -w / 2, w / 2, -0.35, 0.9, TOP - 0.2, TOP))
     P.append(box('par', M['mtf'], -w / 2, w / 2, -0.25, 0.25, TOP, TOP + 0.55))
     for i in range(6):
@@ -305,14 +327,14 @@ def build():
     T = textures()
     M = {
         'otto': mat('OttoStone', tex=T['otto'], normal_tex=T['otto_n'], rough=0.85),
-        'band': mat('OttoBand', color=(0.43, 0.41, 0.38, 1), rough=0.8),
+        'band': mat('OttoBand', tex=T['oband'], normal_tex=T['oband_n'], rough=0.75),
         'col': mat('ColumnMarble', tex=os.path.join(TEX, 'colmarble_c.jpg'), rough=0.3),
         'dome': mat('OttoDome', tex=T['dome'], rough=0.75),
         'gold': mat('HaramGold', color=(0.86, 0.66, 0.3, 1), rough=0.3, metal=1.0),
         'brass': mat('Brass', color=(0.7, 0.52, 0.25, 1), rough=0.35, metal=1.0),
         'glow': mat('LampGlow', color=(1, 0.86, 0.6, 1), emit=(1, 0.8, 0.5, 1), emit_strength=3.0),
         'mtf': mat('MatafStone', tex=T['mtf'], normal_tex=T['mtf_n'], rough=0.6),
-        'mtfband': mat('MatafBand', color=(0.83, 0.78, 0.69, 1), rough=0.5),
+        'mtfband': mat('MatafBand', tex=T['mband'], normal_tex=T['mband_n'], rough=0.45),
         'ceil': mat('Ceiling', tex=T['ceil'], rough=0.8),
         'interior': mat('InteriorLit', tex=T['interior'], emit=(1, 0.85, 0.62, 1), emit_strength=0.35, rough=0.9),
         'court': mat('CourtMarble', tex=T['court'], normal_tex=T['court_n'], rough=0.22),

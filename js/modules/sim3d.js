@@ -21,7 +21,7 @@ import { A, P, walkPose } from './sim3d-poses.js';
 import { buildCity, mountExplore, ICON } from './sim3d-explore.js';
 
 // المجسمات المحمّلة (تُملأ قبل بناء المشاهد؛ إن تعذّر التحميل تُستخدم البدائل الإجرائية)
-const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, haram: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
+const GL = { person: null, mosque: null, kaaba: null, haram_env: null, masa: null, mashaer: null, makkah: null, makkah_city: null, haram: null, haramLayout: null, makkahReal: null, mashaer_real: null, mashaerReal: null };
 const MREAL = () => (GL.mashaer_real && GL.mashaerReal ? GL.mashaerReal : null);
 const REAL = () => (GL.makkah_city && GL.makkahReal ? GL.makkahReal : null);
 let RENDERER = null;
@@ -378,9 +378,9 @@ function poser(person) {
     return o;
   }
 }
-function walkCycle(person, phase) {
-  if (person.isGLB) { person.walkAt(phase, walkPose); return; }
-  applyPose(person, walkPose(phase));
+function walkCycle(person, phase, style = 'walk') {
+  if (person.isGLB) { person.walkAt(phase, walkPose, style); return; }
+  applyPose(person, walkPose(phase, style));
 }
 
 // حشود: InstancedMesh لأجساد ورؤوس مبسّطة
@@ -576,7 +576,7 @@ function haramSurroundProc(scene, marble, { MX, SAFA, MARWA, G1, G2 }) {
 }
 
 // المسجد الحرام من الوحدات: رواقان دائريان بطابقين، مآذن، برج الساعة، المسعى، وموزعات زمزم
-function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real }) {
+function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, zamzams, real }) {
   const H = GL.haram_env, MS = GL.masa;
   const inMasa = (x, z) => Math.abs(x - MX) < 20 && z > MARWA - 20 && z < SAFA + 20;
   const ring = (R, sc) => { const N = Math.round(2 * Math.PI * R / (6.8 * sc)), out = []; for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; out.push([x, z, Math.atan2(-Math.cos(a), -Math.sin(a))]); } return out; };
@@ -600,8 +600,11 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real }) {
   scene.add(AS.place(H, 'ClockTower', -40, 0, 330, 0, .65, { shadows: false }));
   }
   // موزعات ماء زمزم متجهة نحو الكعبة
-  const zr = Math.atan2(-zamzam.x, -zamzam.z);
-  scene.add(AS.place(H, 'ZamzamStation', zamzam.x, 0, zamzam.z, zr));
+  for (const zp of zamzams || [zamzam]) {
+    const zr = Math.atan2(-zp.x, -zp.z);
+    // صف من البرادات متجه نحو الكعبة
+    for (const o of zamzams ? [-1.6, 0, 1.6] : [0]) scene.add(AS.place(H, 'ZamzamStation', zp.x + Math.cos(zr) * o, 0, zp.z - Math.sin(zr) * o, zr));
+  }
   const zl = label('ماء زمزم', { size: 1.1 }); zl.position.set(zamzam.x, 4, zamzam.z); scene.add(zl);
   // المسعى: مقاطع بطول 10 م من الصفا إلى المروة، والمقاطع الخضراء بين العلمين
   const nB = Math.ceil((SAFA - MARWA) / 10);
@@ -683,8 +686,15 @@ function buildHaram(scene, { crowdN = 1400 } = {}) {
   // المسعى والعلمان الأخضران (المواقع الحقيقية من OpenStreetMap عند توفرها)
   const MX = real ? 126 : 95, SAFA = real ? 84 : 60, MARWA = real ? -283 : -260;
   const G1 = real ? Math.round(SAFA - (SAFA - MARWA) * .25) : -20, G2 = real ? Math.round(SAFA - (SAFA - MARWA) * .484) : -95;
-  const zamzam = V3(40, 0, -25);
-  if (GL.haram_env && GL.masa) haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, real });
+  // برادات زمزم: على أطراف المطاف تحت الرواق، لا في طريق الطائفين
+  let zamzam = V3(40, 0, -25), zamzams = null;
+  if (real && GL.haram && GL.haramLayout) {
+    const court = GL.haramLayout.court;
+    const at = (ang) => { let best = court[0], bd = 9; for (const q of court) { const d = Math.abs(Math.atan2(Math.sin(Math.atan2(q[1], q[0]) - ang), Math.cos(Math.atan2(q[1], q[0]) - ang))); if (d < bd) { bd = d; best = q; } } const r = Math.hypot(best[0], best[1]); return V3(best[0] * (r + 2.6) / r, 0, best[1] * (r + 2.6) / r); };
+    zamzams = [-.55, .5, 1.6, 2.6, -2.2, -1.4].map(at);
+    zamzam = zamzams[0];
+  }
+  if (GL.haram_env && GL.masa) haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, zamzams, real });
   else haramSurroundProc(scene, marble, { MX, SAFA, MARWA, G1, G2 });
   // الحشود حول الكعبة
   const C = crowd(scene, crowdN, { mixed: true });
@@ -1220,7 +1230,7 @@ export async function mount(view, ctx) {
       if (name === 'miqat') { buildMiqat(eng.scene); env.haram = null; }
       else { env.haram = buildHaram(eng.scene); eng.updaters.add(env.haram.upd); }
       eng.scene.add(me.root); eng.subject = me;
-      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else if (walk) { phase += dt * walk.cadence * speed; walkCycle(me, phase); me.update?.(dt); } });
+      eng.updaters.add(dt => { if (mode === 'pose' || stepDone) { if (mode !== 'pose') { mode = 'pose'; ps.set(P.stand, .5); } ps.update(dt); } else if (walk) { phase += dt * walk.cadence * speed; walkCycle(me, phase, walk.style); me.update?.(dt); } });
       eng.fp.ground = () => 0; eng.fp.bounds = name === 'miqat' ? 120 : 160; eng.fp.center = V3(name === 'miqat' ? 0 : 20, 0, name === 'miqat' ? 0 : -60); eng.fp.speed = 4; eng.fp.eye = 1.65;
       stage = name;
     };
@@ -1261,7 +1271,7 @@ export async function mount(view, ctx) {
           if (between && yLap !== lap) { yLap = lap; toast('<b>الركن اليماني:</b> يستلمه بيمينه إن تيسّر بلا تقبيل، فإن لم يتيسّر مضى <b>ولا يشير إليه</b>'); }
           place(p, ish ? facing(p, env.haram.P.stone) : facing(p, tawafPos(a + .05, r)));
           const raml = umrah && lap <= 3;
-          walk.cadence = raml ? 10 : 7;
+          walk.cadence = raml ? 9.5 : 7; walk.style = raml ? 'raml' : 'walk';
           cap(`${counter(lap, 7, 'الشوط')} ${ish ? ' — <b>الإشارة إلى الحجر الأسود والتكبير</b>' : between ? ' — بين الركنين: «رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ»' : raml ? ' — رَمَل (إسراع مع تقارب الخطى)' : ' — مشي'}`);
           eng.follow = () => { const back = tawafPos(a - .35, r + 9); eng.orbit.target.lerp(p.clone().setY(1.2), .08); eng.camera.position.lerp(back.setY(6), .04); };
         };
@@ -1280,7 +1290,7 @@ export async function mount(view, ctx) {
           const z = go ? lerp(SAFA, MARWA, f) : lerp(MARWA, SAFA, f);
           const p = V3(MX + (go ? -3 : 3), 0, z); place(p, go ? 0 : Math.PI);
           const green = z < G1 && z > G2;
-          walk.cadence = green ? 12 : 7;
+          walk.cadence = green ? 10.5 : 7; walk.style = green ? 'hurry' : 'walk';
           cap(`${counter(lap, 7, 'الشوط')} ${go ? 'من الصفا إلى المروة' : 'من المروة إلى الصفا'}${green ? ' — بين العلمين الأخضرين: إسراع' : ''}`);
           eng.follow = () => { eng.orbit.target.lerp(p.clone().setY(1.2), .1); eng.camera.position.lerp(V3(MX + 8, 4.5, z + (go ? 16 : -16)), .05); };
         };
@@ -1539,6 +1549,7 @@ export async function mount(view, ctx) {
     try {
       const got = await AS.loadAll(need.map(k => k + '.glb'), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
       need.forEach(k => { GL[k] = got[k + '.glb']; });
+      if (GL.haram && !GL.haramLayout) GL.haramLayout = await fetch(`assets/data/haram_layout.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
       if (GL.makkah_city && !GL.makkahReal) GL.makkahReal = await fetch(`assets/data/makkah_real.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
       if (GL.mashaer_real && !GL.mashaerReal) GL.mashaerReal = await fetch(`assets/data/mashaer_real.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
       ov.hidden = true;

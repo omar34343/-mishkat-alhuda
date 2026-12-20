@@ -27,21 +27,32 @@ P.sit = { ...P.jalsa, armL: A(.2, 0, -.1), armR: A(.6, 0, .1), foreR: A(.6) };
 
 // دورة مشي طبيعية: تأرجح الفخذين، ثني الركبة في طور الرفع، دحرجة القدم، تمايل الحوض وارتداد خفيف،
 // وتأرجح الذراعين بعكس الساقين مع ثني بسيط للمرفق، وثبات الرأس.
-export function walkPose(phase) {
+// أنماط المشي: walk عادي، raml رَمَل (إسراع مع تقارب الخطى وهزّ المنكبين)، hurry إسراع الساعي بين العلمين
+export const GAIT = {
+  walk:  { st: .42, knee: .62, arm: .36, fore: .22, foreAmp: .2, bob: .03, lean: -.045, twist: .07, load: .12 },
+  raml:  { st: .30, knee: .78, arm: .46, fore: .62, foreAmp: .25, bob: .045, lean: -.09, twist: .1, load: .16 },
+  hurry: { st: .56, knee: 1.05, arm: .58, fore: 1.05, foreAmp: .3, bob: .065, lean: -.15, twist: .12, load: .2 },
+};
+export function walkPose(phase, style = 'walk') {
+  const g = GAIT[style] || GAIT.walk;
   const s = Math.sin(phase), c = Math.cos(phase);
   const up = (x) => Math.max(0, x);
   const fL = s, fR = -s;                                   // تقدّم كل ساق (موجب = للأمام)
+  // انثناء الركبة لحظة تحمّل الوزن بعد ملامسة الكعب، ثم رفعها في طور التأرجح
+  const kneeL = -.06 - g.knee * up(c) ** 1.4 - g.load * up(-c) * up(s);
+  const kneeR = -.06 - g.knee * up(-c) ** 1.4 - g.load * up(c) * up(-s);
   const p = {
     ...P.stand,
-    spine: A(-.045, .07 * s, 0),                           // ميل أمامي ودوران عكسي للجذع
-    neck: A(.05, -.06 * s, 0),
-    armL: A(-.36 * fL, 0, -.07), armR: A(-.36 * fR, 0, .07),   // الذراع عكس الساق
-    foreL: A(.22 + .2 * up(-fL), 0, 0), foreR: A(.22 + .2 * up(-fR), 0, 0),
-    thighL: A(.42 * fL + .04, 0, 0), thighR: A(.42 * fR + .04, 0, 0),
-    shinL: A(-.08 - .62 * up(c) ** 1.4, 0, 0), shinR: A(-.08 - .62 * up(-c) ** 1.4, 0, 0),  // ثني الركبة في طور الرفع
-    footL: A(-.12 * up(c) + .1 * up(-fL), 0, 0), footR: A(-.12 * up(-c) + .1 * up(-fR), 0, 0),
+    spine: A(g.lean, g.twist * s, 0),                      // ميل أمامي ودوران عكسي للجذع
+    neck: A(-g.lean * .8, -g.twist * .85 * s, 0),          // الرأس ثابت النظر للأمام
+    armL: A(-g.arm * fL, 0, -.08), armR: A(-g.arm * fR, 0, .08),   // الذراع عكس الساق
+    foreL: A(g.fore + g.foreAmp * up(-fL), 0, 0), foreR: A(g.fore + g.foreAmp * up(-fR), 0, 0),
+    thighL: A(g.st * fL + .04, 0, 0), thighR: A(g.st * fR + .04, 0, 0),
+    shinL: A(kneeL, 0, 0), shinR: A(kneeR, 0, 0),
+    // القدم: رفع المشط في التأرجح وملامسة الكعب، ثم دفع بالأصابع عند الخلف
+    footL: A(-.14 * up(c) + .16 * up(-fL) * up(-c), 0, 0), footR: A(-.14 * up(-c) + .16 * up(-fR) * up(c), 0, 0),
   };
-  p.y = .955 - Math.abs(c) * .03;                          // ارتداد مرتين في كل دورة
+  p.y = .955 - Math.abs(c) * g.bob - (style === 'walk' ? 0 : .02);   // ارتداد مرتين في كل دورة
   p.z = 0;
   return p;
 }

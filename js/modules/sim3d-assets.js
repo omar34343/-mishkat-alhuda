@@ -13,7 +13,7 @@ import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const BASE = new URL('../../assets/models/', import.meta.url).href;
-export const VER = '5';
+export const VER = '6';
 let loader = null;
 const cache = new Map();
 
@@ -203,20 +203,22 @@ export class Person {
     return clip;
   }
 
-  walkClip(walkFn) {
-    if (this.walk) return this.walk;
+  walkClip(walkFn, style = 'walk') {
+    this.walks ||= {};
+    if (this.walks[style]) return this.walks[style];
     const N = 24, times = [], tr = {};
     const hp = [];
     for (let i = 0; i <= N; i++) {
-      const ph = i / N * Math.PI * 2, p = walkFn(ph);
+      const ph = i / N * Math.PI * 2, p = walkFn(ph, style);
       times.push(i / N);
       hp.push(...this.hipsPos(p.y, p.z).toArray());
       for (const n of JOINTS) (tr[n] ||= []).push(...this.localQuat(n, p[n]).toArray());
     }
     const tracks = [new THREE.VectorKeyframeTrack('hips.position', times, hp), ...JOINTS.map(n => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, tr[n]))];
-    this.walk = this.mixer.clipAction(new THREE.AnimationClip('walk', 1, tracks));
-    this.walk.timeScale = 0;
-    return this.walk;
+    const a = this.mixer.clipAction(new THREE.AnimationClip('walk_' + style, 1, tracks));
+    a.timeScale = 0;
+    if (style === 'walk') this.walk = a;
+    return (this.walks[style] = a);
   }
 
   /** انتقال ناعم إلى وضعية (مدة d ثانية). */
@@ -225,7 +227,7 @@ export class Person {
     if (a === this.cur && a.isRunning()) return;
     a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.enabled = true; a.setEffectiveWeight(1); a.play();
     if (this.cur && this.cur !== a) this.cur.crossFadeTo(a, Math.max(0.01, d), false);
-    else if (this.walk?.isRunning()) this.walk.crossFadeTo(a, Math.max(0.01, d), false);
+    else if (this.walkCur?.isRunning()) this.walkCur.crossFadeTo(a, Math.max(0.01, d), false);
     this.cur = a;
   }
 
@@ -239,14 +241,18 @@ export class Person {
   }
 
   /** دورة المشي عند الطور phase (بالراديان). */
-  walkAt(phase, walkFn) {
-    const w = this.walkClip(walkFn);
+  walkAt(phase, walkFn, style = 'walk') {
+    const w = this.walkClip(walkFn, style);
+    const t = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
     if (!w.isRunning()) {
       w.reset(); w.timeScale = 0; w.setEffectiveWeight(1); w.play();
-      if (this.cur) this.cur.crossFadeTo(w, 0.25, false);
+      const from = this.cur || (this.walkCur && this.walkCur !== w && this.walkCur.isRunning() ? this.walkCur : null);
+      if (from) from.crossFadeTo(w, this.cur ? 0.25 : 0.35, false);
       this.cur = null;
     }
-    w.time = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
+    this.walkCur = w;
+    // كل أنماط المشي متزامنة الطور حتى يكون الانتقال بينها سلساً
+    for (const k in this.walks) if (this.walks[k].isRunning()) this.walks[k].time = t;
   }
 
   update(dt) {
