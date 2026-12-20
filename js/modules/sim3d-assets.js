@@ -13,7 +13,7 @@ import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const BASE = new URL('../../assets/models/', import.meta.url).href;
-export const VER = '3';
+export const VER = '4';
 let loader = null;
 const cache = new Map();
 
