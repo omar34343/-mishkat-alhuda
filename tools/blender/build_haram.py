@@ -16,7 +16,7 @@ import numpy as np
 import mapbox_earcut as earcut
 from shapely.geometry import Polygon
 
-from common import (TEX, Image, ImageFilter, apply_tf, export, extrude_polygon, join, lathe, link, mat, mesh_obj, noise2d,
+from common import (TEX, Image, ImageFilter, uv_rect, apply_tf, export, extrude_polygon, join, lathe, link, mat, mesh_obj, noise2d,
                     normal_from_height, pointed_arch_pts, prim, reset, save_img, smooth, tileable, uv_world)
 
 # حدود المطاف من OSM (إطار المشهد x شرق، z جنوب) بعد حذف نتوءين عند ممرّي المسعى
@@ -115,20 +115,40 @@ def textures():
     col[gold] = col[gold] * .55 + np.array([200, 160, 80]) * .45
     T['mband'] = save_img('mtf_band_c.jpg', tileable(col))
     T['mband_n'] = save_img('mtf_band_n.jpg', normal_from_height(hb * 2.6 + nb * .2, 2.0))
+    # رخام الواجهة الخارجية: رمادي فاتح بعروق، وشرائط رمادية مخضرّة (المربع = 3 م)
+    n5 = noise2d(S, S, (4, 16, 64), (0.4, 0.35, 0.25), 81)
+    v5 = np.abs(np.sin((xx * 0.5 + yy * 0.9 + noise2d(S, S, (16, 64, 128), (0.5, 0.3, 0.2), 82) * 200) / 24))
+    j5 = np.clip(((yy % 171) < 2).astype(np.float32) + ((((xx + (yy // 171) * 128) % 256) < 2)).astype(np.float32), 0, 1)
+    g = 214 - n5 * 12 - np.clip(1 - v5 * 9, 0, 1) * 26 - j5 * 30
+    T['gfac'] = save_img('gfac_c.jpg', tileable(np.stack([g - 2, g + 1, g + 1], -1)))
+    T['gfac_n'] = save_img('gfac_n.jpg', normal_from_height(tileable(n5 * .4 - j5 * 1.2), 1.4))
+    g = 118 - n5 * 18 - np.clip(1 - v5 * 9, 0, 1) * 14
+    T['gband'] = save_img('gband_c.jpg', tileable(np.stack([g - 6, g + 6, g - 2], -1)))
+    # مشربية/شبك النوافذ: شبكة نجوم داكنة يظهر خلفها ضوء خافت
+    lat = np.zeros((S, S, 3), np.float32) + np.array([42, 40, 36])
+    holes = (hb < .35) & (((xx % 64) - 32) ** 2 + ((yy % 64) - 32) ** 2 < 26 ** 2)
+    lat[holes] = [92, 84, 66]
+    T['screen'] = save_img('screen_c.jpg', lat)
+    # باب البوابة: خشب داكن بإطارات وحشوات نحاسية
+    door = np.zeros((S, S, 3), np.float32) + np.array([72, 46, 26])
+    door *= (0.85 + 0.15 * noise2d(S, S, (2, 8, 64), (0.4, 0.4, 0.2), 83))[..., None]
+    pan = (((xx % 128) < 8) | ((yy % 128) < 8) | ((xx % 256) < 10) | (hb > .6))
+    door[pan] = [196, 150, 72]
+    T['door'] = save_img('gate_door_c.jpg', door)
     return T
 
 
 # ------------------------------------------------------------------ مساعدات
-def arch_wall(name, w, z0, z1, cw, spring, rise, thick, m, y0=0.0):
+def arch_wall(name, w, z0, z1, cw, spring, rise, thick, m, y0=0.0, n=14):
     """جدار عرضه w من z0 إلى z1 تخترقه فتحة قوس مدبب عرضها cw تبدأ من z0."""
-    arch = pointed_arch_pts(cw, spring, rise, 14)
+    arch = pointed_arch_pts(cw, spring, rise, n)
     pts = [(-w / 2, z0), (-cw / 2, z0)] + [(-cw / 2, spring - 0.001)] + arch[1:-1] + [(cw / 2, spring - 0.001), (cw / 2, z0), (w / 2, z0), (w / 2, z1), (-w / 2, z1)]
     return extrude_polygon(name, pts, thick, m, y0=y0)
 
 
-def arch_band(name, cw, spring, rise, t, depth, m, y0=0.0):
-    o = pointed_arch_pts(cw + t * 2, spring, rise + t * 1.15, 14)
-    i = pointed_arch_pts(cw, spring, rise, 14)
+def arch_band(name, cw, spring, rise, t, depth, m, y0=0.0, n=14):
+    o = pointed_arch_pts(cw + t * 2, spring, rise + t * 1.15, n)
+    i = pointed_arch_pts(cw, spring, rise, n)
     pts = [(-cw / 2 - t, spring - 0.3)] + o + [(cw / 2 + t, spring - 0.3), (cw / 2, spring - 0.3)] + i[::-1] + [(-cw / 2, spring - 0.3)]
     return extrude_polygon(name, pts, depth, m, y0=y0)
 
@@ -321,6 +341,134 @@ def matafbldg_module(M, w):
     return join(P, 'MatafMod'), join(I, 'MatafInt')
 
 
+# ------------------------------------------------------------------ الواجهة الخارجية والأبواب الكبرى
+FW = 8.0   # عرض وحدة الواجهة
+
+
+def facade_module(M, w):
+    """وحدة واجهة: الوجه عند y=0 متجه نحو -y (للخارج)، والسماكة نحو +y."""
+    P = []
+    P.append(box('plinth', M['gband'], -w / 2, w / 2, -0.15, 1.4, 0, 0.8))
+    cw = w - 2.4
+    P.append(arch_wall('fw1', w, 0.8, 10.0, cw, 6.6, cw * .5, 1.2, M['gfac'], y0=0.6, n=7))
+    P.append(box('scr1', M['screen'], -cw / 2, cw / 2, 1.05, 1.15, 0.8, 6.6 + cw * .5))
+    P.append(box('band1', M['gband'], -w / 2, w / 2, -0.25, 1.2, 9.6, 10.3))
+    cw2 = w - 3.2
+    P.append(arch_wall('fw2', w, 10.3, 20.0, cw2, 16.0, cw2 * .5, 1.2, M['gfac'], y0=0.6, n=7))
+    P.append(box('sill', M['gfac'], -cw2 / 2 - .2, cw2 / 2 + .2, -0.25, 1.2, 10.3, 12.2))
+    P.append(box('scr2', M['screen'], -cw2 / 2, cw2 / 2, 1.05, 1.15, 12.2, 16.0 + cw2 * .5))
+    P.append(box('band2', M['gband'], -w / 2, w / 2, -0.3, 1.2, 19.6, 20.3))
+    P.append(box('frieze', M['mtfband'], -w / 2, w / 2, -0.12, 1.2, 20.3, 21.8))
+    P.append(box('corn', M['gfac'], -w / 2, w / 2, -0.45, 1.2, 21.8, 22.25))
+    P.append(box('par', M['gfac'], -w / 2, w / 2, 0.0, 0.5, 22.25, RIM))
+    for i in range(5):
+        x = -w / 2 + (i + 0.5) * w / 5
+        P.append(prim('cube', 'mer', M['gfac'], loc=(x, 0.25, RIM + 0.55), scale=(0.3, 0.2, 0.55)))
+    # دعامة بين الوحدات بعمودين رخاميين
+    P.append(box('pil', M['gfac'], -w / 2 - .5, -w / 2 + .5, -0.4, 1.2, 0.8, 21.8))
+    P.append(box('pc', M['col'], -w / 2 - .38, -w / 2 + .38, -0.62, -0.38, 0.8, 9.5))
+    for o in P:
+        if not o.name.startswith(('pc', 'scr')):
+            uv_world(o, 1 / 3)
+    for o in P:
+        if o.name.startswith('scr'):
+            uv_world(o, 0.5)
+    return join(P, 'FacadeMod')
+
+
+def gate_grand(M):
+    """بوابة كبرى (مثل باب الملك عبدالعزيز وباب الملك فهد): كتلة بارزة بقوس عظيم وقوسين جانبيين وباب نحاسي.
+    الوجه نحو -y، والقاعدة عند y=0 (خط الواجهة). تُضاف المئذنتان من التطبيق على جانبيها."""
+    P = []
+    W, D, H = 30.0, 6.0, 29.0
+    # الكتلة بقوس كبير عميق
+    cw, sp = 10.0, 15.5
+    P.append(arch_wall('gw', W, 0.0, H, cw, sp, cw * .55, 1.6, M['gfac'], y0=-D + 0.8))
+    P.append(arch_band('gb', cw, sp, cw * .55, 0.45, 1.7, M['gband'], y0=-D + 0.8))
+    P.append(arch_band('gb2', cw + 1.4, sp, cw * .55 + .8, 0.3, 1.4, M['mtfband'], y0=-D + 0.55))
+    # جدران جانبية للبروز وسقف القوس
+    for sx in (-1, 1):
+        P.append(box('gside', M['gfac'], (W / 2 - 1.2) * sx - 0.6, (W / 2 - 1.2) * sx + 0.6, -D, 0.5, 0, H))
+    # العمق داخل القوس: جدار خلفي بالباب
+    P.append(box('grec', M['gfac'], -cw / 2 - .1, cw / 2 + .1, -D + 1.6, -1.0, sp + cw * .55, H - 1.5))
+    door = box('gdoor', M['door'], -cw / 2 + 1.2, cw / 2 - 1.2, -1.2, -0.9, 0, 11.5)
+    uv_rect(door, -cw / 2 + 1.2, cw / 2 - 1.2, 0, 11.5)
+    P.append(door)
+    P.append(arch_wall('gin', cw, 11.5, sp + cw * .55, cw - 2.4, 11.5, (cw - 2.4) * .5, 0.5, M['gfac'], y0=-1.05))
+    P.append(box('gscr', M['screen'], -cw / 2 + 1.2, cw / 2 - 1.2, -0.9, -0.8, 11.5, 11.5 + (cw - 2.4) * .5))
+    # القوسان الجانبيان (مداخل أصغر)
+    for sx in (-1, 1):
+        x = sx * 8.6
+        a = arch_wall('gsw', 5.4, 0.0, 12.0, 3.6, 6.5, 2.0, 0.6, M['gfac'], y0=-D - 0.1)
+        a.location = (x, 0, 0); apply_tf(a); P.append(a)
+        sc = box('gss', M['screen'], x - 1.8, x + 1.8, -D + 0.4, -D + 0.5, 0, 8.5)
+        P.append(sc)
+        win = arch_wall('gsw2', 5.4, 13.0, 24.0, 3.0, 19.5, 1.7, 0.6, M['gfac'], y0=-D - 0.1)
+        win.location = (x, 0, 0); apply_tf(win); P.append(win)
+        P.append(box('gss2', M['screen'], x - 1.5, x + 1.5, -D + 0.4, -D + 0.5, 13.0, 21.2))
+    # الشرائط والإفريز والشرفات
+    P.append(box('gplinth', M['gband'], -W / 2, W / 2, -D - 0.35, 0.5, 0, 1.0))
+    P.append(box('gband1', M['gband'], -W / 2, W / 2, -D - 0.3, 0.5, 12.4, 13.0))
+    P.append(box('gfr', M['mtfband'], -W / 2, W / 2, -D - 0.2, 0.5, H - 3.0, H - 0.8))
+    P.append(box('gcor', M['gfac'], -W / 2 - .3, W / 2 + .3, -D - 0.6, 0.5, H - 0.8, H))
+    P.append(box('gtop', M['gfac'], -W / 2, W / 2, -D, 0.5, H - 1.0, H))
+    for i in range(11):
+        x = -W / 2 + (i + 0.5) * W / 11
+        m = prim('cube', 'gm', M['gfac'], loc=(x, -D + 0.3, H + 0.55), scale=(0.38, 0.3, 0.55))
+        t = prim('cone', 'gmt', M['gfac'], loc=(x, -D + 0.3, H + 1.1 + 0.22), vertices=4, radius1=0.52, depth=0.44)
+        t.rotation_euler = (0, 0, math.pi / 4); apply_tf(t)
+        P += [m, t]
+    # قبة صغيرة فوق البوابة
+    dr = lathe('gdr', [(3.2, H), (3.2, H + 1.4), (3.0, H + 1.5)], 16, M['gfac'])
+    dr.location = (0, -D / 2, 0); apply_tf(dr); P.append(dr)
+    prof = [(3.0, H + 1.5)] + [(3.0 * math.cos(t), H + 1.5 + 3.2 * math.sin(t)) for t in np.linspace(0.12, math.pi / 2 - .05, 7)] + [(0.0, H + 4.75)]
+    dm = lathe('gdome', prof, 20, M['dome']); dm.location = (0, -D / 2, 0); apply_tf(dm); smooth(dm); P.append(dm)
+    al = lathe('galem', [(0.0, H + 4.7), (0.16, H + 4.8), (0.22, H + 5.05), (0.16, H + 5.3), (0.06, H + 5.4), (0.0, H + 6.0)], 8, M['gold'])
+    al.location = (0, -D / 2, 0); apply_tf(al); P.append(al)
+    for o in P:
+        if not o.name.startswith(('gdoor', 'gdome', 'galem', 'gscr', 'gss')):
+            uv_world(o, 1 / 3)
+        elif o.name.startswith(('gscr', 'gss')):
+            uv_world(o, 0.5)
+    g = join(P, 'GateGrand')
+    return g
+
+
+def facades(M):
+    from shapely.geometry import Point, Polygon as SP
+    real = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'data', 'makkah_real.json')))
+    mod = facade_module(M, FW)
+    obs = []
+    for part in real['haram']:
+        poly = SP(part['outer']).buffer(0)
+        ring = list(poly.exterior.coords)[:-1]
+        for j in range(len(ring)):
+            (x0, z0), (x1, z1) = ring[j], ring[(j + 1) % len(ring)]
+            L = math.hypot(x1 - x0, z1 - z0)
+            if L < 3.0:
+                continue
+            n = max(1, round(L / FW))
+            tx, tz = (x1 - x0) / L, (z1 - z0) / L
+            nx, nz = tz, -tx
+            mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+            if poly.contains(Point(mx + nx * .8, mz + nz * .8)):
+                nx, nz = -nx, -nz
+            # إطار Blender: x المحلي = المماس، -y المحلي = للخارج
+            ux, uy = tx, -tz
+            vx, vy = -nx, nz          # y المحلي = للداخل
+            if ux * vy - uy * vx < 0:
+                ux, uy = -ux, -uy
+            a = math.atan2(uy, ux)
+            for i in range(n):
+                cx, cz = x0 + (x1 - x0) * (i + .5) / n, z0 + (z1 - z0) * (i + .5) / n
+                o = bpy.data.objects.new('fac', mod.data); link(o)
+                o.location = (cx, -cz, 0); o.rotation_euler = (0, 0, a); o.scale = (L / n / FW, 1, 1)
+                obs.append(o)
+    out = join(obs, 'HaramFacadeNew')
+    bpy.data.objects.remove(mod)
+    return out
+
+
 # ------------------------------------------------------------------ البناء
 def build():
     reset()
@@ -339,6 +487,10 @@ def build():
         'interior': mat('InteriorLit', tex=T['interior'], emit=(1, 0.85, 0.62, 1), emit_strength=0.35, rough=0.9),
         'court': mat('CourtMarble', tex=T['court'], normal_tex=T['court_n'], rough=0.22),
         'carpet': mat('PorticoCarpet', tex=os.path.join(TEX, 'carpet_c.jpg'), rough=0.95),
+        'gfac': mat('FacadeMarble', tex=T['gfac'], normal_tex=T['gfac_n'], rough=0.45),
+        'gband': mat('FacadeBand', tex=T['gband'], rough=0.35),
+        'screen': mat('Screen', tex=T['screen'], emit=(1, .78, .5, 1), emit_strength=.08, rough=.9),
+        'door': mat('GateDoor', tex=T['door'], rough=.45, metal=.35),
     }
     C = court_poly()
     print('court area', round(C.area), 'perimeter', round(C.exterior.length))
@@ -363,6 +515,9 @@ def build():
     for o in (mm, mi):
         bpy.data.objects.remove(o)
     print('matafbldg bays', len(sm), round(wm, 2))
+    # الواجهة الخارجية حول المسجد كله، ووحدة البوابة الكبرى (تُوضع عند كل باب من التطبيق)
+    objs.append(facades(M))
+    gg = gate_grand(M); gg.location = (0, 0, -200); objs.append(gg)
     # أرضية الطابق الأرضي بين الرواق والمبنى وما تحته
     objs.append(flat_mesh('MatafGround', C.buffer(D0 + 9.5, join_style=1).difference(C.buffer(DP + 0.2, join_style=1)), 0.015, 3.0, M['ceil']))
     # حلقة الحدود ليستعملها build_makkah_city (فتحة السطح) والتطبيق

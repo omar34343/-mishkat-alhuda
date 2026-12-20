@@ -108,6 +108,7 @@ function buildRealCity(scene, K) {
   city.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = false; o.receiveShadow = /^Terrain|HaramFloor/.test(o.name);
+    if (GL.haram && o.name === 'HaramFacade') { o.visible = false; return; }   // تحل محلها الواجهة المنحوتة في haram.glb
     const m = o.material;
     if (/^Facade/.test(m.name)) facades.add(m);
     if (/HaramArcade/.test(m.name)) glows.add(m);
@@ -142,8 +143,9 @@ function buildRealCity(scene, K) {
   const gates = realGates(real);
   for (const g of gates) {
     const rot = Math.atan2(g.dx, g.dz);
-    scene.add(AS.place(GL.makkah, 'GatePortal', g.x + g.dx * .6, 0, g.z + g.dz * .6, rot, 1, { shadows: false }));
-    const lb = label(g.num ? `باب ${arNum(g.num)}` : g.name, { size: 1.7 }); lb.position.set(g.x + g.dx * 2, 25.5, g.z + g.dz * 2); scene.add(lb);
+    if (GL.haram) scene.add(AS.place(GL.haram, 'GateGrand', g.x, 0, g.z, rot, 1, { shadows: false }));
+    else scene.add(AS.place(GL.makkah, 'GatePortal', g.x + g.dx * .6, 0, g.z + g.dz * .6, rot, 1, { shadows: false }));
+    const lb = label(g.num ? `باب ${arNum(g.num)}` : g.name, { size: 1.7 }); lb.position.set(g.x + g.dx * 7, GL.haram ? 31 : 25.5, g.z + g.dz * 7); scene.add(lb);
     out.gates.push(g);
   }
   // المآذن: من OSM إن وُجدت، وإلا زوج عند كل باب رئيسي ومئذنة عند الصفا وأخرى عند المروة

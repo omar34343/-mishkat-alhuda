@@ -630,6 +630,7 @@ function haramSurroundGLB(scene, { MX, SAFA, MARWA, G1, G2, zamzam, zamzams, rea
 // المسجد الحرام بتخطيطه الحقيقي (haram.glb): صحن المطاف، الرواق العثماني بقبابه، ومبنى توسعة المطاف بطوابقه
 function haramReal(scene) {
   const g = AS.instance(GL.haram);
+  g.getObjectByName('GateGrand')?.removeFromParent();   // وحدة تُوضع عند كل باب من buildRealCity
   g.traverse(o => {
     if (!o.isMesh) return;
     const n = o.name;
