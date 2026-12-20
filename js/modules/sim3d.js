@@ -1229,26 +1229,40 @@ export async function mount(view, ctx) {
     const facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
     const tawafPos = (a, r = 15) => V3(Math.cos(a) * r, 0, -Math.sin(a) * r);
     const counter = (n, total, word) => `<span class="badge" style="background:#c9a227;color:#1b1405">${word} ${arNum(n)} / ${arNum(total)}</span>`;
-    const tawaf = (label7, note) => ({
-      t: label7, d: note, dur: 42, stage: 'haram',
+    // الطواف: الكعبة عن اليسار، ويبدأ كل شوط بمحاذاة الحجر الأسود فيتوقف لحظة يستقبله ويشير بيمناه ويكبّر
+    // umrah = طواف القدوم/العمرة: اضطباع ورَمَل في الثلاثة الأولى؛ وفي طواف الإفاضة يطوف بثيابه بلا اضطباع ولا رمل
+    const tawaf = (label7, note, { umrah = true, dur = 42 } = {}) => ({
+      t: label7, d: note, dur, stage: 'haram',
       cam: () => [V3(0, 70, 55), V3(0, 0, 0)],
       run: (cap) => {
         mode = 'walk'; walk = { cadence: 7 };
-        me.setOutfit?.('idtiba'); // الاضطباع في طواف العمرة: كشف الكتف الأيمن
+        me.setOutfit?.(umrah ? 'idtiba' : 'thobe');
         const a0 = Math.atan2(-env.haram.P.stone.z, env.haram.P.stone.x);
-        let ishOn = false, lastLap = 0;
+        const y = env.haram.P.yamani, aY = Math.atan2(-y.z, y.x);
+        const span = (((a0 - aY) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) || Math.PI / 2;   // من الركن اليماني إلى الحجر
+        const DW = .16;   // جزء الشوط الذي يقف فيه عند الحجر للإشارة
+        let ishOn = false, lastLap = 0, yLap = 0;
         return (tt, k) => {
-          const laps = k * 7, a = a0 + laps * Math.PI * 2, lap = Math.min(7, Math.floor(laps) + 1);
+          const laps = Math.min(k * 7, 6.9999), lap = Math.floor(laps) + 1, u = laps % 1;
+          const ish = u < DW && k < .999;
+          const walked = ish ? 0 : (u - DW) / (1 - DW);
+          const a = a0 + (lap - 1 + walked) * Math.PI * 2;
           const r = 15 + Math.sin(laps * 3.1) * .8;
           const p = tawafPos(a, r);
-          // عند محاذاة الحجر الأسود في بداية كل شوط: يستقبله ويشير بيمناه ويكبّر
-          const ish = (laps % 1) < .045 && k < .999;
-          if (ish && !ishOn) { mode = 'pose'; ps.set(P.ishara, .25); if (lap !== lastLap) { lastLap = lap; toast(`<b>الشوط ${arNum(lap)}:</b> محاذاة الحجر الأسود — يشير إليه بيده اليمنى ويقول: «الله أكبر»`); } }
+          if (ish && !ishOn) {
+            mode = 'pose'; ps.set(P.ishara, .3);
+            if (lap !== lastLap) { lastLap = lap; toast(`<b>الشوط ${arNum(lap)}:</b> محاذاة الحجر الأسود — يستقبله ويشير إليه بيده اليمنى ويقول: «${lap === 1 ? 'بسم الله، والله أكبر' : 'الله أكبر'}»، ولا يقبّل يده`); }
+          }
           if (!ish && ishOn) mode = 'walk';
           ishOn = ish;
+          // بين الركن اليماني والحجر الأسود
+          const toStone = (1 - walked) * Math.PI * 2;
+          const between = !ish && toStone < span;
+          if (between && yLap !== lap) { yLap = lap; toast('<b>الركن اليماني:</b> يستلمه بيمينه إن تيسّر بلا تقبيل، فإن لم يتيسّر مضى <b>ولا يشير إليه</b>'); }
           place(p, ish ? facing(p, env.haram.P.stone) : facing(p, tawafPos(a + .05, r)));
-          walk.cadence = lap <= 3 ? 10 : 7; // الرمل في الأشواط الثلاثة الأولى
-          cap(`${counter(lap, 7, 'الشوط')} ${ish ? ' — <b>الإشارة إلى الحجر الأسود والتكبير</b>' : lap <= 3 ? ' — رَمَل (إسراع مع تقارب الخطى)' : ' — مشي'}`);
+          const raml = umrah && lap <= 3;
+          walk.cadence = raml ? 10 : 7;
+          cap(`${counter(lap, 7, 'الشوط')} ${ish ? ' — <b>الإشارة إلى الحجر الأسود والتكبير</b>' : between ? ' — بين الركنين: «رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ»' : raml ? ' — رَمَل (إسراع مع تقارب الخطى)' : ' — مشي'}`);
           eng.follow = () => { const back = tawafPos(a - .35, r + 9); eng.orbit.target.lerp(p.clone().setY(1.2), .08); eng.camera.position.lerp(back.setY(6), .04); };
         };
       },
@@ -1425,9 +1439,21 @@ export async function mount(view, ctx) {
       mapTravel('الدفع إلى منى يوم النحر', 'يدفع قبل طلوع الشمس إلى منى لرمي جمرة العقبة.', 'muzdalifah', 'jamarat', false, 'jamarat', 10),
       stoning('رمي جمرة العقبة يوم النحر', 'يرمي جمرة العقبة وحدها بسبع حصيات متعاقبات، يكبّر مع كل حصاة، ويقطع التلبية مع أول حصاة.', 'aqaba'),
       still('الهدي والحلق — التحلل الأول', 'يذبح هديه (أو يوكّل)، ثم يحلق رأسه أو يقصّر؛ فيحلّ له كل شيء إلا النساء.', 'mina', () => [V3(8, 4, 12), V3(0, 1.2, 0)], 'بِسْمِ اللَّهِ وَاللَّهُ أَكْبَرُ', P.dua, { pos: V3(0, 0, 0), rot: 0 }, 9),
-      { ...still('طواف الإفاضة والسعي', 'ينزل إلى مكة فيطوف طواف الإفاضة (ركن)، ويسعى المتمتع بين الصفا والمروة؛ فيتحلل التحلل الثاني.', 'haram', () => [V3(0, 70, 55), V3(0, 0, 0)], null, null, null, 18), run: (cap) => {
+      { ...still('طواف الإفاضة والسعي', 'ينزل إلى مكة فيطوف طواف الإفاضة (ركن) سبعة أشواط بلا رمل ولا اضطباع، ويشير إلى الحجر الأسود في بداية كل شوط، ثم يسعى المتمتع بين الصفا والمروة؛ فيتحلل التحلل الثاني.', 'haram', () => [V3(0, 70, 55), V3(0, 0, 0)], null, null, null, 21), run: (cap) => {
         mode = 'walk';
-        return (tt, k) => { const a = k * 7 * Math.PI * 2, p = V3(Math.cos(a) * 15, 0, -Math.sin(a) * 15); place(p, Math.atan2(-(Math.cos(a + .05) * 15 - p.x), -(-Math.sin(a + .05) * 15 - p.z))); cap(`<span class="badge" style="background:#c9a227;color:#1b1405">الشوط ${arNum(Math.min(7, Math.floor(k * 7) + 1))} / ٧</span>`); eng.follow = () => { eng.orbit.target.lerp(p.clone().setY(1), .08); eng.camera.position.lerp(V3(Math.cos(a - .35) * 24, 6, -Math.sin(a - .35) * 24), .04); }; };
+        const st = cur.haram.P.stone, a0 = Math.atan2(-st.z, st.x), DW = .16, R = 15;
+        let ishOn = false, last = 0;
+        return (tt, k) => {
+          const laps = Math.min(k * 7, 6.9999), lap = Math.floor(laps) + 1, u = laps % 1, ish = u < DW && k < .999;
+          const a = a0 + (lap - 1 + (ish ? 0 : (u - DW) / (1 - DW))) * Math.PI * 2, p = V3(Math.cos(a) * R, 0, -Math.sin(a) * R);
+          if (ish && !ishOn) { mode = 'pose'; ps.set(P.ishara, .3); if (lap !== last) { last = lap; toast(`<b>الشوط ${arNum(lap)}:</b> يشير إلى الحجر الأسود بيده اليمنى ويقول: «${lap === 1 ? 'بسم الله، والله أكبر' : 'الله أكبر'}»`); } }
+          if (!ish && ishOn) mode = 'walk';
+          ishOn = ish;
+          const q = ish ? st : V3(Math.cos(a + .05) * R, 0, -Math.sin(a + .05) * R);
+          place(p, Math.atan2(-(q.x - p.x), -(q.z - p.z)));
+          cap(`<span class="badge" style="background:#c9a227;color:#1b1405">الشوط ${arNum(lap)} / ٧</span>${ish ? ' — <b>الإشارة إلى الحجر الأسود والتكبير</b>' : ''}`);
+          eng.follow = () => { eng.orbit.target.lerp(p.clone().setY(1), .08); eng.camera.position.lerp(V3(Math.cos(a - .35) * 24, 6, -Math.sin(a - .35) * 24), .04); };
+        };
       } },
       stoning('أيام التشريق: رمي الجمرات الثلاث', 'في 11 و12 (و13 لمن تأخّر) يرمي بعد الزوال الصغرى ثم الوسطى ثم العقبة، كل واحدة بسبع حصيات، ويقف للدعاء بعد الأوليين.', 'all', 21),
       { ...still('طواف الوداع', 'إذا أراد السفر طاف للوداع سبعة أشواط بلا سعي، ليكون آخر عهده بالبيت. تقبّل الله منا ومنكم.', 'haram', () => [V3(-30, 20, 40), V3(0, 5, 0)], 'رَبَّنَا تَقَبَّلْ مِنَّا إِنَّكَ أَنْتَ السَّمِيعُ الْعَلِيمُ', null, null, 14), run: (cap) => {
