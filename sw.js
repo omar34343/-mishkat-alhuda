@@ -1,5 +1,5 @@
 // عامل الخدمة: يجعل النواة والبيانات المحلية متاحة دون اتصال
-const CORE = 'mishkat-core-v19';
+const CORE = 'mishkat-core-v20';
 const ASSETS = [
   './', 'index.html', 'css/main.css', 'manifest.webmanifest', 'assets/icon.svg',
   'js/app.js', 'js/config.js', 'js/core/i18n.js', 'js/core/util.js', 'js/core/player.js', 'js/core/guide.js',
