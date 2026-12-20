@@ -24,6 +24,12 @@ MATAF = [(63.5, -58.0), (60.5, -63.9), (56.6, -71.1), (44.2, -65.8), (22.6, -73.
          (-66.8, -46.9), (-74.0, -24.5), (-80.1, -4.3), (-63.8, 30.0), (-47.1, 63.2), (-25.5, 70.6), (-4.2, 77.4),
          (11.4, 69.1), (17.4, 66.1), (22.3, 63.7), (36.7, 56.5), (63.5, 32.7), (64.0, -12.7)]
 
+HD = os.environ.get('HD') == '1'   # نسخة فخمة للأجهزة القوية (haram_hd.glb)
+FW = 6.6 if HD else 8.0   # عرض وحدة الواجهة
+AN = 14 if HD else 7      # نقاط قوس الواجهة
+PN = 16 if HD else 8      # نقاط أقواس الرواق ومبنى المطاف
+SEG = 18 if HD else 8     # أضلاع الأعمدة
+DSEG = 28 if HD else 12   # أضلاع القباب
 DP = 9.2          # عمق الرواق (صفّا قباب)
 BAYO = 4.6        # عرض وحدة الرواق
 D0 = DP + 1.0     # بعد واجهة مبنى المطاف عن الصحن
@@ -139,14 +145,16 @@ def textures():
 
 
 # ------------------------------------------------------------------ مساعدات
-def arch_wall(name, w, z0, z1, cw, spring, rise, thick, m, y0=0.0, n=14):
+def arch_wall(name, w, z0, z1, cw, spring, rise, thick, m, y0=0.0, n=None):
+    n = n or PN
     """جدار عرضه w من z0 إلى z1 تخترقه فتحة قوس مدبب عرضها cw تبدأ من z0."""
     arch = pointed_arch_pts(cw, spring, rise, n)
     pts = [(-w / 2, z0), (-cw / 2, z0)] + [(-cw / 2, spring - 0.001)] + arch[1:-1] + [(cw / 2, spring - 0.001), (cw / 2, z0), (w / 2, z0), (w / 2, z1), (-w / 2, z1)]
     return extrude_polygon(name, pts, thick, m, y0=y0)
 
 
-def arch_band(name, cw, spring, rise, t, depth, m, y0=0.0, n=14):
+def arch_band(name, cw, spring, rise, t, depth, m, y0=0.0, n=None):
+    n = n or PN
     o = pointed_arch_pts(cw + t * 2, spring, rise + t * 1.15, n)
     i = pointed_arch_pts(cw, spring, rise, n)
     pts = [(-cw / 2 - t, spring - 0.3)] + o + [(cw / 2 + t, spring - 0.3), (cw / 2, spring - 0.3)] + i[::-1] + [(-cw / 2, spring - 0.3)]
@@ -237,7 +245,7 @@ def portico_module(M, w):
     for yc in (0.0, DP / 2, DP):
         x = -w / 2
         P.append(box('plinth', M['otto'], x - 0.36, x + 0.36, yc - 0.36, yc + 0.36, 0, 0.5))
-        sh = lathe('shaft', [(0.27, 0.5), (0.26, 2.0), (0.24, 4.3)], 14, M['col'])
+        sh = lathe('shaft', [(0.27, 0.5), (0.26, 2.0), (0.24, 4.3)], SEG, M['col'])
         sh.location = (x, yc, 0); apply_tf(sh); smooth(sh); P.append(sh)
         cap = lathe('cap', [(0.24, 4.3), (0.3, 4.5), (0.38, 4.7), (0.42, 4.75)], 8, M['col'], close_top=True)
         cap.location = (x, yc, 0); apply_tf(cap); P.append(cap)
@@ -270,7 +278,7 @@ def portico_module(M, w):
         dr = lathe('drum', [(1.95, 7.9), (1.95, 8.55), (1.85, 8.6)], 8, M['otto'], close_top=False)
         dr.location = (0, yc, 0); dr.rotation_euler = (0, 0, math.pi / 8); apply_tf(dr); uv_world(dr, 0.5); P.append(dr)
         prof = [(1.84, 8.6)] + [(1.84 * math.cos(t), 8.6 + 1.9 * math.sin(t)) for t in np.linspace(0.15, math.pi / 2 - 0.05, 6)] + [(0.0, 10.5)]
-        d = lathe('dome', prof, 18, M['dome'])
+        d = lathe('dome', prof, DSEG, M['dome'])
         d.location = (0, yc, 0); apply_tf(d); smooth(d); Dm.append(d)
         f = lathe('alem', [(0.0, 10.45), (0.1, 10.5), (0.14, 10.65), (0.1, 10.8), (0.04, 10.85), (0.05, 11.0), (0.0, 11.3)], 8, M['gold'])
         f.location = (0, yc, 0); apply_tf(f); G.append(f)
@@ -304,7 +312,7 @@ def matafbldg_module(M, w):
         for dx in (-0.34, 0.34):
             x = -w / 2 + dx
             ch = spring - z0 - 0.5
-            sh = lathe('mc', [(0.21, z0 + 0.35), (0.2, z0 + ch * 0.5), (0.18, z0 + ch)], 12, M['col'])
+            sh = lathe('mc', [(0.21, z0 + 0.35), (0.2, z0 + ch * 0.5), (0.18, z0 + ch)], SEG, M['col'])
             sh.location = (x, -0.25, 0); apply_tf(sh); smooth(sh); P.append(sh)
             cp = lathe('mcap', [(0.18, z0 + ch), (0.27, z0 + ch + 0.25), (0.3, z0 + ch + 0.4)], 8, M['gold'], close_top=True)
             cp.location = (x, -0.25, 0); apply_tf(cp); I.append(cp)
@@ -342,7 +350,6 @@ def matafbldg_module(M, w):
 
 
 # ------------------------------------------------------------------ الواجهة الخارجية والأبواب الكبرى
-FW = 8.0   # عرض وحدة الواجهة
 
 
 def facade_module(M, w):
@@ -350,11 +357,14 @@ def facade_module(M, w):
     P = []
     P.append(box('plinth', M['gband'], -w / 2, w / 2, -0.15, 1.4, 0, 0.8))
     cw = w - 2.4
-    P.append(arch_wall('fw1', w, 0.8, 10.0, cw, 6.6, cw * .5, 1.2, M['gfac'], y0=0.6, n=7))
+    P.append(arch_wall('fw1', w, 0.8, 10.0, cw, 6.6, cw * .5, 1.2, M['gfac'], y0=0.6, n=AN))
     P.append(box('scr1', M['screen'], -cw / 2, cw / 2, 1.05, 1.15, 0.8, 6.6 + cw * .5))
     P.append(box('band1', M['gband'], -w / 2, w / 2, -0.25, 1.2, 9.6, 10.3))
     cw2 = w - 3.2
-    P.append(arch_wall('fw2', w, 10.3, 20.0, cw2, 16.0, cw2 * .5, 1.2, M['gfac'], y0=0.6, n=7))
+    if HD:   # أطر بارزة حول الأقواس
+        P.append(arch_band('fb1', cw, 6.6, cw * .5, 0.22, 1.28, M['gband'], y0=0.6, n=AN))
+        P.append(arch_band('fb2', w - 3.2, 16.0, (w - 3.2) * .5, 0.2, 1.28, M['gband'], y0=0.6, n=AN))
+    P.append(arch_wall('fw2', w, 10.3, 20.0, cw2, 16.0, cw2 * .5, 1.2, M['gfac'], y0=0.6, n=AN))
     P.append(box('sill', M['gfac'], -cw2 / 2 - .2, cw2 / 2 + .2, -0.25, 1.2, 10.3, 12.2))
     P.append(box('scr2', M['screen'], -cw2 / 2, cw2 / 2, 1.05, 1.15, 12.2, 16.0 + cw2 * .5))
     P.append(box('band2', M['gband'], -w / 2, w / 2, -0.3, 1.2, 19.6, 20.3))
@@ -364,9 +374,17 @@ def facade_module(M, w):
     for i in range(5):
         x = -w / 2 + (i + 0.5) * w / 5
         P.append(prim('cube', 'mer', M['gfac'], loc=(x, 0.25, RIM + 0.55), scale=(0.3, 0.2, 0.55)))
+        if HD:
+            t = prim('cone', 'mert', M['gfac'], loc=(x, 0.25, RIM + 1.1 + 0.17), vertices=4, radius1=0.42, depth=0.34)
+            t.rotation_euler = (0, 0, math.pi / 4); apply_tf(t); P.append(t)
     # دعامة بين الوحدات بعمودين رخاميين
     P.append(box('pil', M['gfac'], -w / 2 - .5, -w / 2 + .5, -0.4, 1.2, 0.8, 21.8))
-    P.append(box('pc', M['col'], -w / 2 - .38, -w / 2 + .38, -0.62, -0.38, 0.8, 9.5))
+    if HD:
+        for dx in (-.32, .32):
+            c = lathe('pc', [(0.19, 0.8), (0.22, 1.0), (0.17, 1.15), (0.16, 8.5), (0.15, 9.3), (0.24, 9.5)], 12, M['col'])
+            c.location = (-w / 2 + dx, -0.55, 0); apply_tf(c); smooth(c); P.append(c)
+    else:
+        P.append(box('pc', M['col'], -w / 2 - .38, -w / 2 + .38, -0.62, -0.38, 0.8, 9.5))
     for o in P:
         if not o.name.startswith(('pc', 'scr')):
             uv_world(o, 1 / 3)
@@ -469,6 +487,27 @@ def facades(M):
     return out
 
 
+def roof_domes(M):
+    """القباب الثلاث على سطح توسعة الملك فهد، خلف باب الملك فهد."""
+    real = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'data', 'makkah_real.json')))
+    g = next(x for x in real['gates'] if 'Fahd' in (x.get('en') or ''))
+    dx, dz = g['dx'], g['dz']
+    cx, cz = g['x'] - dx * 58, g['z'] - dz * 58
+    tx, tz = -dz, dx
+    P = []
+    for k in (-1, 0, 1):
+        x, z = cx + tx * k * 24, cz + tz * k * 24
+        bx, by = x, -z
+        base = box('dbase', M['gfac'], bx - 8.2, bx + 8.2, by - 8.2, by + 8.2, TOP - .2, TOP + 2.2); uv_world(base, 1 / 3); P.append(base)
+        dr = lathe('ddrum', [(7.2, TOP + 2.2), (7.2, TOP + 5.2), (7.5, TOP + 5.5), (7.0, TOP + 5.8)], DSEG * 2, M['gfac'])
+        dr.location = (bx, by, 0); apply_tf(dr); uv_world(dr, 1 / 3); P.append(dr)
+        prof = [(7.0, TOP + 5.8)] + [(7.0 * math.cos(t), TOP + 5.8 + 6.6 * math.sin(t)) for t in np.linspace(0.08, math.pi / 2 - .04, 10)] + [(0.0, TOP + 12.4)]
+        d = lathe('ddome', prof, DSEG * 2, M['rdome']); d.location = (bx, by, 0); apply_tf(d); smooth(d); P.append(d)
+        al = lathe('dalem', [(0.0, TOP + 12.3), (0.3, TOP + 12.5), (0.42, TOP + 13.0), (0.3, TOP + 13.5), (0.1, TOP + 13.7), (0.0, TOP + 15.0)], 10, M['gold'])
+        al.location = (bx, by, 0); apply_tf(al); P.append(al)
+    return join(P, 'RoofDomes')
+
+
 # ------------------------------------------------------------------ البناء
 def build():
     reset()
@@ -491,6 +530,7 @@ def build():
         'gband': mat('FacadeBand', tex=T['gband'], rough=0.35),
         'screen': mat('Screen', tex=T['screen'], emit=(1, .78, .5, 1), emit_strength=.08, rough=.9),
         'door': mat('GateDoor', tex=T['door'], rough=.45, metal=.35),
+        'rdome': mat('RoofDome', color=(0.42, 0.36, 0.32, 1), rough=.55, metal=.15),
     }
     C = court_poly()
     print('court area', round(C.area), 'perimeter', round(C.exterior.length))
@@ -518,6 +558,7 @@ def build():
     # الواجهة الخارجية حول المسجد كله، ووحدة البوابة الكبرى (تُوضع عند كل باب من التطبيق)
     objs.append(facades(M))
     gg = gate_grand(M); gg.location = (0, 0, -200); objs.append(gg)
+    objs.append(roof_domes(M))
     # أرضية الطابق الأرضي بين الرواق والمبنى وما تحته
     objs.append(flat_mesh('MatafGround', C.buffer(D0 + 9.5, join_style=1).difference(C.buffer(DP + 0.2, join_style=1)), 0.015, 3.0, M['ceil']))
     # حلقة الحدود ليستعملها build_makkah_city (فتحة السطح) والتطبيق
@@ -528,7 +569,7 @@ def build():
     for o in objs:
         for p in o.data.polygons:
             pass
-    export('haram.glb', objs)
+    export('haram_hd.glb' if HD else 'haram.glb', objs)
 
 
 if __name__ == '__main__':

@@ -161,6 +161,9 @@ def minaret(M):
             out.append(prim('cyl', 'post', M['stone'], loc=(math.cos(a) * (r + 0.1), math.sin(a) * (r + 0.1), z + 0.75), vertices=6, radius=0.06, depth=1.0))
         out.append(prim('torus', 'rail', M['band'], loc=(0, 0, z + 1.25), major_radius=r + 0.1, minor_radius=0.07, major_segments=32, minor_segments=6))
         return out
+    # أحزمة خضراء تحت الشرفات وفوق القاعدة (كما في مآذن المسجد الحرام)
+    for z, r in ((20.9, 2.75), (52.4, 2.68), (72.5, 2.2), (81.2, 1.75)):
+        p.append(lathe('gband', [(r, z), (r + 0.06, z + 0.35), (r + 0.06, z + 0.9), (r, z + 1.25)], 16, M['green']))
     p += balcony(54.2, 2.6)
     sh2 = lathe('shaft2', [(2.1, 54.4), (2.0, 66), (1.9, 74)], 8, M['stone'])
     p.append(sh2)

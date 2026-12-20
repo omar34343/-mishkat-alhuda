@@ -1548,8 +1548,9 @@ export async function mount(view, ctx) {
     const ov = $('#simLoad'), bar = $('#simLoadBar'), txt = $('#simLoadTxt');
     ov.hidden = false; $('#simLoadErr').hidden = true; $('#simLoadT').textContent = 'جارٍ تحميل المجسمات ثلاثية الأبعاد…';
     try {
-      const got = await AS.loadAll(need.map(k => k + '.glb'), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
-      need.forEach(k => { GL[k] = got[k + '.glb']; });
+      const FILE = (k) => (k === 'haram' && QLEVEL === 'high' ? 'haram_hd' : k) + '.glb';   // الحرم الفخم للأجهزة القوية
+      const got = await AS.loadAll(need.map(FILE), (k) => { bar.style.width = `${Math.round(k * 100)}%`; txt.textContent = `${arNum(Math.round(k * 100))}٪`; });
+      need.forEach(k => { GL[k] = got[FILE(k)]; });
       if (GL.person && !AS.hasMixamo('walk1')) await fetch(`assets/data/mixamo.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).then(d => d && AS.setMixamo(d)).catch(() => {});
       if (GL.haram && !GL.haramLayout) GL.haramLayout = await fetch(`assets/data/haram_layout.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
       if (GL.makkah_city && !GL.makkahReal) GL.makkahReal = await fetch(`assets/data/makkah_real.json?v=${AS.VER}`).then(r => r.ok ? r.json() : null).catch(() => null);
