@@ -100,6 +100,19 @@ const OUTFITS = {
 };
 const CLOTHES = ['Izar', 'Rida', 'RidaIdtiba', 'Sandals', 'Thobe', 'Taqiyah', ...BODY];
 
+// ---------------------------------------------------------------------
+//  حركات Mixamo (ممثلون حقيقيون) مُعاد توجيهها إلى هيكل الشخص
+//  البيانات: assets/data/mixamo.json من tools/blender/extract_mixamo.py
+// ---------------------------------------------------------------------
+let MIX = null;
+export function setMixamo(d) { MIX = d; }
+export const hasMixamo = (n) => !!MIX?.[n];
+const _Y = new THREE.Vector3(0, 1, 0);
+const _BAX = new THREE.Vector3(0, 0, -1), _I = new THREE.Quaternion();
+const _FLIP = new THREE.Quaternion().setFromAxisAngle(_Y, Math.PI);   // Mixamo يواجه +Z والشخص يواجه -Z
+// خريطة أنماط المشي إلى حركات Mixamo
+const GAIT_MIX = { walk: 'walk1', raml: 'walk1', hurry: 'walk1' };
+
 export class Person {
   /**
    * @param gltf  نتيجة تحميل person.glb
@@ -203,9 +216,75 @@ export class Person {
     return clip;
   }
 
+  /** مقطع من حركة Mixamo: G = دوران عالمي نسبي لكل عظمة، يُصحَّح باختلاف وضع الراحة (T-pose مقابل اليدين للأسفل). */
+  mixClip(name, { norm = true, loop = true } = {}) {
+    const d = MIX?.[name]; if (!d) return null;
+    const key = 'mix_' + name;
+    if (this.clips.has(key)) return this.clips.get(key);
+    const n = d.n, dur = norm ? 1 : n / d.fps, times = [], tr = {}, hp = [];
+    const q = new THREE.Quaternion(), r = new THREE.Quaternion(), rest = {}, C = {}, G = {};
+    for (const j of JOINTS) {
+      rest[j] = new THREE.Quaternion(...d.rest[j]);
+      const dm = _BAX.clone().applyQuaternion(rest[j]).applyQuaternion(_FLIP);   // اتجاه العظمة في وضع راحة Mixamo (محور Y في Blender = ‎-Z هنا)
+      const dO = _Y.clone().applyQuaternion(this.A[j]);                          // اتجاهها في وضع راحة شخصنا
+      // الجذع والرأس والساقان والقدمان: وضع الراحة متطابق تقريباً (واقف مستقيم) فلا تصحيح؛ الذراعان فقط (T-pose مقابل للأسفل)
+      C[j] = /^(arm|fore)/.test(j) ? new THREE.Quaternion().setFromUnitVectors(dO.normalize(), dm.normalize()) : new THREE.Quaternion();
+      G[j] = new THREE.Quaternion();
+    }
+    const flipInv = _FLIP.clone().invert(), k = .955 / (d.height || 1.04);
+    for (let i = 0; i < n; i++) {
+      times.push(norm ? i / (n - (loop ? 0 : 1)) : i / d.fps);
+      for (const j of JOINTS) {
+        q.fromArray(d.q[j], i * 4);
+        // الدوران النسبي من وضع الراحة، مقلوباً لاتجاه شخصنا، ثم تصحيح الراحة
+        G[j].copy(_FLIP).multiply(q).multiply(r.copy(rest[j]).invert()).multiply(flipInv).multiply(C[j]);
+      }
+      for (const j of JOINTS) {
+        const p = PARENT[j], Gp = p === 'hips' ? null : G[p];
+        const R = Gp ? Gp.clone().invert().multiply(G[j]) : G[j].clone();
+        if (j === 'neck') R.slerp(_I, .3);
+        const L = this.A[p].clone().invert().multiply(R).multiply(this.A[j]);
+        (tr[j] ||= []).push(L.x, L.y, L.z, L.w);
+      }
+      hp.push(...this.hipsPos(.955 + d.hy[i] * k, 0).toArray());
+    }
+    if (loop && norm) {   // إغلاق الحلقة بإطار البداية
+      times.push(1);
+      for (const j of JOINTS) tr[j].push(...tr[j].slice(0, 4));
+      hp.push(...hp.slice(0, 3));
+    }
+    const tracks = [new THREE.VectorKeyframeTrack('hips.position', times, hp), ...JOINTS.map(j => new THREE.QuaternionKeyframeTrack(`${j}.quaternion`, times, tr[j]))];
+    const a = this.mixer.clipAction(new THREE.AnimationClip(key, dur, tracks));
+    this.clips.set(key, a);
+    return a;
+  }
+
+  /** وقفة طبيعية من Mixamo (تنفّس وتحويل خفيف للوزن) بدل الوضعية الثابتة. */
+  idle(d = 0.6) {
+    const a = this.mixClip('idle', { norm: false }); if (!a) return false;
+    if (a === this.cur && a.isRunning()) return true;
+    a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.timeScale = 1; a.enabled = true; a.setEffectiveWeight(1); a.time = Math.random() * 4; a.play();
+    const from = this.cur || (this.walkCur?.isRunning() ? this.walkCur : null);
+    if (from && from !== a) from.crossFadeTo(a, d, false);
+    this.cur = a;
+    return true;
+  }
+
+  /** حركة كاملة تُشغَّل مرة واحدة (مثل الشرب). */
+  playOnce(name, d = 0.4) {
+    const a = this.mixClip(name, { norm: false, loop: false }); if (!a) return false;
+    a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.timeScale = 1; a.enabled = true; a.setEffectiveWeight(1); a.play();
+    const from = this.cur || (this.walkCur?.isRunning() ? this.walkCur : null);
+    if (from && from !== a) from.crossFadeTo(a, d, false);
+    this.cur = a;
+    return true;
+  }
+
   walkClip(walkFn, style = 'walk') {
     this.walks ||= {};
     if (this.walks[style]) return this.walks[style];
+    const mix = this.mixClip(GAIT_MIX[style]);
+    if (mix) { if (style === 'walk') this.walk = mix; return (this.walks[style] = mix); }
     const N = 24, times = [], tr = {};
     const hp = [];
     for (let i = 0; i <= N; i++) {
